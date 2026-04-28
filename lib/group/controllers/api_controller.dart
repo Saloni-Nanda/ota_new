@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import '../services/hive_service.dart';
@@ -51,7 +52,7 @@ class ApiController extends GetxController {
       final response = await http
           .post(
             Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/booking-engine/fetch-rooms',
+              '${dotenv.env['API_BASE_URL']!}/booking-engine/fetch-rooms',
             ),
             headers: {'Content-Type': 'application/json'},
             body: json.encode(payload),
@@ -100,7 +101,7 @@ class ApiController extends GetxController {
       final response = await http
           .post(
             Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/booking-engine/pricing/get-price',
+              '${dotenv.env['API_BASE_URL']!}/booking-engine/pricing/get-price',
             ),
             headers: {'Content-Type': 'application/json'},
             body: json.encode(payload),
@@ -150,7 +151,7 @@ class ApiController extends GetxController {
       final response = await http
           .get(
             Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/property-management/property/$propertyId/payment-details',
+              '${dotenv.env['API_BASE_URL']!}/property-management/property/$propertyId/payment-details',
             ),
             headers: {'Content-Type': 'application/json'},
           )
@@ -186,7 +187,7 @@ class ApiController extends GetxController {
       final response = await http
           .post(
             Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/pms/front-office/reservations',
+              '${dotenv.env['API_BASE_URL']!}/pms/front-office/reservations',
             ),
             headers: {'Content-Type': 'application/json'},
             body: json.encode(payload),
@@ -244,7 +245,7 @@ class ApiController extends GetxController {
      // print('Request Body: $requestBody');
 
       final uri = Uri.parse(
-        '$_pmsUrl/pms/front-office/reservations/check-in/$reservationCode',
+        '${dotenv.env['API_BASE_URL']!}/pms/front-office/reservations/check-in/$reservationCode',
       );
 
       final response = await http
@@ -407,7 +408,7 @@ class ApiController extends GetxController {
       };
 
       final uri = Uri.parse(
-        'https://bookings.revchilltech.com/api/v1/addon/addon-datewise/available',
+        '${dotenv.env['API_BASE_URL']!}/addon/addon-datewise/available',
       ).replace(queryParameters: queryParams);
 
      // print('Addon API URL: $uri');
@@ -443,7 +444,7 @@ class ApiController extends GetxController {
 
     try {
       final uri = Uri.parse(
-        'https://bookings.revchilltech.com/api/v1/pms/front-office/reservations/$bookingCode',
+        '${dotenv.env['API_BASE_URL']!}/pms/front-office/reservations/$bookingCode',
       ).replace(queryParameters: {'propertyCode': propertyCode});
 
      // print('Fetching booking details from: $uri');
@@ -488,7 +489,7 @@ class ApiController extends GetxController {
       final response = await http
           .patch(
             Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/pms/front-office/reservations/update/$bookingCode',
+              '${dotenv.env['API_BASE_URL']!}/pms/front-office/reservations/update/$bookingCode',
             ),
             headers: {'Content-Type': 'application/json'},
             body: json.encode(payload),
@@ -531,7 +532,7 @@ class ApiController extends GetxController {
       final response = await http
           .put(
             Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/pms/front-office/reservations/cancel/$reservationId',
+              '${dotenv.env['API_BASE_URL']!}/pms/front-office/reservations/cancel/$reservationId',
             ),
             headers: {'Content-Type': 'application/json'},
             body: json.encode(payload),

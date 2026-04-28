@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/group/controllers/api_controller.dart';
 import 'package:royalcontinent/group/controllers/auth_controller.dart';
@@ -15,6 +16,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
+    await dotenv.load(fileName: ".env");
+
     await Hive.initFlutter();
 
     // Register ALL adapters here - once at startup
