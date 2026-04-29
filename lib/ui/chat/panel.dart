@@ -1,14 +1,15 @@
+import 'package:royalcontinent/data/hotels_data.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart'
-    show rootBundle, RawKeyDownEvent, LogicalKeyboardKey;
-import 'package:royalcontinent/group/common/theme/theme.dart';
-import 'package:royalcontinent/group/controllers/chat_controller.dart';
-import 'package:royalcontinent/group/controllers/api_controller.dart';
-import 'package:royalcontinent/group/controllers/search_controller.dart';
+    show RawKeyDownEvent, LogicalKeyboardKey;
+import 'package:royalcontinent/utils/app_theme.dart';
+import 'package:royalcontinent/controllers/chat_controller.dart';
+import 'package:royalcontinent/controllers/api_controller.dart';
+import 'package:royalcontinent/controllers/search_controller.dart';
 
 class ChatPanel extends StatefulWidget {
   const ChatPanel({super.key});
@@ -77,9 +78,8 @@ class _ChatPanelState extends State<ChatPanel> {
     chatCtrl.deviceId.value = deviceId;
 
     try {
-      final jsonString = await rootBundle.loadString('assets/config.json');
-      final data = jsonDecode(jsonString);
-      chatCtrl.hotelCode.value = data["code"] ?? "UNKNOWN_HOTEL";
+      // Use static group code from data layer
+      chatCtrl.hotelCode.value = kAllGroups.isNotEmpty ? kAllGroups.first.code : "UNKNOWN_HOTEL";
     } catch (e) {
       chatCtrl.hotelCode.value = "CONFIG_LOAD_ERROR";
     }
@@ -240,14 +240,14 @@ class _ChatPanelState extends State<ChatPanel> {
                 vertical: 16,
               ),
               decoration: BoxDecoration(
-                color: AppColor.primary,
+                color: AppColors.primary,
                 borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(20),
                   topRight: Radius.circular(20),
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColor.primary.withOpacity(0.3),
+                    color: AppColors.primary.withOpacity(0.3),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -345,13 +345,13 @@ class _ChatPanelState extends State<ChatPanel> {
                             Container(
                               padding: const EdgeInsets.all(24),
                               decoration: BoxDecoration(
-                                color: AppColor.primary.withOpacity(0.1),
+                                color: AppColors.primary.withOpacity(0.1),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
                                 Icons.chat_bubble_outline_rounded,
                                 size: 64,
-                                color: AppColor.primary,
+                                color: AppColors.primary,
                               ),
                             ),
                             const SizedBox(height: 24),
@@ -360,7 +360,7 @@ class _ChatPanelState extends State<ChatPanel> {
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
-                                color: AppColor.text,
+                                color: AppColors.textDark,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -404,7 +404,7 @@ class _ChatPanelState extends State<ChatPanel> {
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: AppColor.primary,
+                                  color: AppColors.primary,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: const Icon(
@@ -423,7 +423,7 @@ class _ChatPanelState extends State<ChatPanel> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: isUser
-                                      ? AppColor.primary
+                                      ? AppColors.primary
                                       : Colors.white,
                                   borderRadius: BorderRadius.circular(20),
                                   boxShadow: [
@@ -439,7 +439,7 @@ class _ChatPanelState extends State<ChatPanel> {
                                   style: TextStyle(
                                     color: isUser
                                         ? Colors.white
-                                        : AppColor.text,
+                                        : AppColors.textDark,
                                     fontSize: 14,
                                     height: 1.4,
                                   ),
@@ -451,7 +451,7 @@ class _ChatPanelState extends State<ChatPanel> {
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: AppColor.primary,
+                                  color: AppColors.primary,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: const Icon(
@@ -496,7 +496,7 @@ class _ChatPanelState extends State<ChatPanel> {
                       focusNode: FocusNode(),
                       onKey: _handleKeyEvent,
                       child: TextField(
-                        cursorColor: AppColor.primary,
+                        cursorColor: AppColors.primary,
                         controller: _textController,
                         focusNode: _focusNode,
                         enabled: !_isSending,
@@ -531,7 +531,7 @@ class _ChatPanelState extends State<ChatPanel> {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(28),
                             borderSide: BorderSide(
-                              color: AppColor.primary.withOpacity(0.3),
+                              color: AppColors.primary.withOpacity(0.3),
                               width: 2,
                             ),
                           ),
@@ -559,14 +559,14 @@ class _ChatPanelState extends State<ChatPanel> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        AppColor.primary,
-                        AppColor.primary.withOpacity(0.8),
+                        AppColors.primary,
+                        AppColors.primary.withOpacity(0.8),
                       ],
                     ),
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColor.primary.withOpacity(0.3),
+                        color: AppColors.primary.withOpacity(0.3),
                         blurRadius: 8,
                         offset: const Offset(0, 4),
                       ),
@@ -619,7 +619,7 @@ class _ChatPanelState extends State<ChatPanel> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColor.primary,
+              color: AppColors.primary,
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(Icons.smart_toy_rounded, color: Colors.white, size: 18),
@@ -632,7 +632,7 @@ class _ChatPanelState extends State<ChatPanel> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: AppColor.primary.withOpacity(0.2),
+                  color: AppColors.primary.withOpacity(0.2),
                   width: 1,
                 ),
                 boxShadow: [
@@ -654,7 +654,7 @@ class _ChatPanelState extends State<ChatPanel> {
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            AppColor.primary,
+                            AppColors.primary,
                           ),
                         ),
                       ),
@@ -662,7 +662,7 @@ class _ChatPanelState extends State<ChatPanel> {
                       Text(
                         'Agent is working...',
                         style: TextStyle(
-                          color: AppColor.primary,
+                          color: AppColors.primary,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -681,7 +681,7 @@ class _ChatPanelState extends State<ChatPanel> {
                             width: 4,
                             height: 4,
                             decoration: BoxDecoration(
-                              color: AppColor.primary.withOpacity(0.5),
+                              color: AppColors.primary.withOpacity(0.5),
                               shape: BoxShape.circle,
                             ),
                           ),

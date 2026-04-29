@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:royalcontinent/group/common/theme/theme.dart';
+import 'package:royalcontinent/utils/app_theme.dart';
 
 // Error Dialog
 void showErrorDialog(
@@ -54,7 +54,7 @@ void showErrorDialog(
                 message,
                 style: const TextStyle(
                   fontSize: 16,
-                  color: AppColor.textLight,
+                  color: AppColors.textMuted,
                   height: 1.5,
                 ),
                 textAlign: TextAlign.center,
@@ -147,7 +147,7 @@ void showSuccessDialog(
                 message,
                 style: const TextStyle(
                   fontSize: 16,
-                  color: AppColor.textLight,
+                  color: AppColors.textMuted,
                   height: 1.5,
                 ),
                 textAlign: TextAlign.center,

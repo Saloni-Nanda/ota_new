@@ -52,6 +52,5 @@ flutter:
   assets:
     - .env
     - assets/
-    - assets/config.json
     - assets/images/
 
