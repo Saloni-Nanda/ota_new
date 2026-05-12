@@ -9,17 +9,27 @@ class HiveService {
   late Box<BookingModel> _bookingBoxInstance;
   late Box<ChatMessage> _chatBoxInstance;
   Future<void> init() async {
-    print('Opening Hive boxes...');
+    // Avoid re-register / re-open issues during hot restart.
+    // If boxes are already open, reuse them.
     try {
-      _bookingBoxInstance = await Hive.openBox<BookingModel>(_bookingBox);
-      _chatBoxInstance = await Hive.openBox<ChatMessage>(_chatBox);
-      print(
-        'Hive boxes opened successfully (${_bookingBoxInstance.length} bookings, ${_chatBoxInstance.length} messages)',
-      );
+      if (Hive.isBoxOpen(_bookingBox)) {
+        _bookingBoxInstance = Hive.box<BookingModel>(_bookingBox);
+      } else {
+        _bookingBoxInstance = await Hive.openBox<BookingModel>(_bookingBox);
+      }
+
+      if (Hive.isBoxOpen(_chatBox)) {
+        _chatBoxInstance = Hive.box<ChatMessage>(_chatBox);
+      } else {
+        _chatBoxInstance = await Hive.openBox<ChatMessage>(_chatBox);
+      }
     } catch (e, stack) {
+      // Keep original behavior but without noisy prints.
+      // ignore: avoid_print
       print('Failed to open Hive boxes: $e');
+      // ignore: avoid_print
       print(stack);
-      rethrow; // let main.dart catch it if needed
+      rethrow;
     }
   }
 

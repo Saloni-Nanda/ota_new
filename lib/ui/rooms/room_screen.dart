@@ -179,16 +179,55 @@ class _RoomScreenState extends State<RoomScreen> {
     Map<String, dynamic> payload;
 
     if (searchController.hasSearchPayload()) {
-      payload = Map<String, dynamic>.from(
+      final rawPayload = Map<String, dynamic>.from(
           searchController.getSearchPayload());
-      payload["propertyCode"] = effectivePropertyCode;
+      payload = {
+        'propertyCode': effectivePropertyCode,
+        'startDate': rawPayload['startDate'] as String? ?? '',
+        'endDate': rawPayload['endDate'] as String? ?? '',
+        'location': rawPayload['location'] as String? ?? '',
+        'numberOfRooms': rawPayload['numberOfRooms'] as int? ??
+            (rawPayload['guests'] is Map<String, dynamic>
+                ? (rawPayload['guests']['rooms'] as int? ??
+                    (rawPayload['guests']['roomsArray'] as List?)?.length ?? 1)
+                : 1),
+        'guests': rawPayload['guests'] as Map<String, dynamic>? ?? {
+          'adults': 1,
+          'children': 0,
+          'rooms': 1,
+          'roomsArray': [
+            {'adults': 1, 'children': 0, 'childAges': <int>[]},
+          ],
+        },
+        'promocode': rawPayload['promocode'] as String? ?? '',
+        //'deviceType': 'mobile',
+      };
     } else {
       final searchPayloadFromConfig =
           data['searchPayload'] as Map<String, dynamic>?;
       if (searchPayloadFromConfig != null) {
-        payload =
-            Map<String, dynamic>.from(searchPayloadFromConfig);
-        payload["propertyCode"] = effectivePropertyCode;
+        final rawPayload = Map<String, dynamic>.from(searchPayloadFromConfig);
+        payload = {
+          'propertyCode': effectivePropertyCode,
+          'startDate': rawPayload['startDate'] as String? ?? '',
+          'endDate': rawPayload['endDate'] as String? ?? '',
+          'location': rawPayload['location'] as String? ?? '',
+          'numberOfRooms': rawPayload['numberOfRooms'] as int? ??
+              (rawPayload['guests'] is Map<String, dynamic>
+                  ? (rawPayload['guests']['rooms'] as int? ??
+                      (rawPayload['guests']['roomsArray'] as List?)?.length ?? 1)
+                  : 1),
+          'guests': rawPayload['guests'] as Map<String, dynamic>? ?? {
+            'adults': 1,
+            'children': 0,
+            'rooms': 1,
+            'roomsArray': [
+              {'adults': 1, 'children': 0, 'childAges': <int>[]},
+            ],
+          },
+          'promocode': rawPayload['promocode'] as String? ?? '',
+          //'deviceType': 'mobile',
+        };
       } else {
         setState(() => _errorMessage = 'no_search_payload');
         return;

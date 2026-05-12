@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import 'package:royalcontinent/models/booking_search_payload.dart';
 
 class AppSearchController extends GetxController {
   final RxMap<String, dynamic> searchPayload = <String, dynamic>{}.obs;
@@ -10,33 +11,33 @@ class AppSearchController extends GetxController {
   }
 
   void _resetToDefaults() {
-    final now = DateTime.now();
-    searchPayload.value = {
-      'propertyCode': '',
-      'startDate': now.add(const Duration(days: 1)).toIso8601String().split('T')[0],
-      'endDate':   now.add(const Duration(days: 2)).toIso8601String().split('T')[0],
-      'numberOfRooms': 1,
-      'promocode': '',
-      'guests': {
-        'adults': 1,
-        'children': 0,
-        'rooms': 1,
-        'roomsArray': [
-          {'adults': 1, 'children': 0, 'childAges': <int>[]},
-        ],
-      },
-    };
+    final defaultPayload = BookingSearchPayload.defaultPayload();
+    searchPayload.value = defaultPayload.toJson();
   }
 
   void updateSearchPayload(Map<String, dynamic> updates) {
-    searchPayload.addAll(updates);
+    searchPayload.value = {
+      ...searchPayload.value,
+      ...updates,
+    };
+    searchPayload.refresh();
   }
 
   void setPropertyCode(String code) {
-    searchPayload['propertyCode'] = code;
+    searchPayload.value = {
+      ...searchPayload.value,
+      'propertyCode': code,
+    };
   }
 
   Map<String, dynamic> get payload => Map<String, dynamic>.from(searchPayload);
+
+  BookingSearchPayload get payloadModel =>
+      BookingSearchPayload.fromJson(payload);
+
+  void setPayloadModel(BookingSearchPayload model) {
+    searchPayload.value = model.toJson();
+  }
 
   /// Returns true when a non-empty propertyCode is present in the payload.
   bool hasSearchPayload() {

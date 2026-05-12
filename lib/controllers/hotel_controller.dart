@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
+import 'package:royalcontinent/controllers/api_controller.dart';
 import 'package:royalcontinent/data/hotels_data.dart';
+import 'package:royalcontinent/models/batch_hotels_model.dart';
 
 class HotelController extends GetxController {
   // Raw-map form — used by search_widget, rooms_list, booking screens
@@ -13,10 +15,46 @@ class HotelController extends GetxController {
 
   final RxList<HotelData> childHotels = <HotelData>[].obs;
 
+  // API-driven hotel list
+  final RxList<BatchHotelProperty> apiHotels = <BatchHotelProperty>[].obs;
+  final RxBool isLoading = false.obs;
+  final RxString error = ''.obs;
+
   @override
   void onInit() {
     super.onInit();
-    childHotels.assignAll(kAllHotels);
+    fetchHotelsFromApi();
+  }
+
+  // ── Fetch from API ─────────────────────────────────────────────────────
+
+  Future<void> fetchHotelsFromApi({HotelFilters? filters}) async {
+    isLoading.value = true;
+    error.value = '';
+    try {
+      final apiController = Get.find<ApiController>();
+      final result = await apiController.fetchBatchHotels(
+        page: 1,
+        limit: 50,
+        search: (filters?.searchQuery?.isNotEmpty ?? false) ? filters!.searchQuery : null,
+        city: (filters?.city?.isNotEmpty ?? false) ? filters!.city : null,
+        country: (filters?.country?.isNotEmpty ?? false) ? filters!.country : null,
+        starRating: (filters?.starRatings.isNotEmpty ?? false) ? filters!.starRatings : null,
+        amenities: (filters?.amenities.isNotEmpty ?? false) ? filters!.amenities : null,
+        propertyType: (filters?.propertyTypes.isNotEmpty ?? false) ? filters!.propertyTypes : null,
+        propertyCategory: (filters?.propertyCategories.isNotEmpty ?? false) ? filters!.propertyCategories : null,
+      );
+      if (result['success'] == true) {
+        final response = BatchHotelsResponse.fromJson(result['data']);
+        apiHotels.assignAll(response.properties);
+      } else {
+        error.value = result['error'] ?? 'Failed to load hotels';
+      }
+    } catch (e) {
+      error.value = 'Error: $e';
+    } finally {
+      isLoading.value = false;
+    }
   }
 
   // ── Typed API (home page) ──────────────────────────────────────────────

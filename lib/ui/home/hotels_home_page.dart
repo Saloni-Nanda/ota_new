@@ -1,16 +1,41 @@
+// hotels_home_page.dart
+
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:get/get.dart';
-
+import 'package:royalcontinent/controllers/api_controller.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/hotel_controller.dart';
-import 'package:royalcontinent/controllers/search_controller.dart';
-import 'package:royalcontinent/data/hotels_data.dart';
+import 'package:royalcontinent/services/latest_search_service.dart';
+
+import 'package:royalcontinent/controllers/wishlist_controller.dart';
+import 'package:royalcontinent/models/batch_hotels_model.dart';
+import 'package:royalcontinent/ui/home/filter_bottom_sheet.dart';
+import 'package:royalcontinent/ui/home/hotel_search_bar.dart';
+import 'package:royalcontinent/ui/home/shared_hotel_card.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
-/// Home page — shows Hotel Groups (horizontal) + Standalone Hotels (vertical).
-/// Groups: tap → group detail → child hotels → explore → rooms.
-/// Hotels: tap → rooms directly.
+// ── Location model ────────────────────────────────────────────────────────────
+class _Location {
+  final String city;
+  final String country;
+  final String imageUrl;
+  const _Location({
+    required this.city,
+    required this.country,
+    required this.imageUrl,
+  });
+}
+
+// ── Category model ────────────────────────────────────────────────────────────
+class _Category {
+  final String label;
+  final IconData icon;
+  final String? apiValue; // This matches propertyType from the API
+  const _Category({required this.label, required this.icon, this.apiValue});
+}
+
 class HotelsHomePage extends StatefulWidget {
   const HotelsHomePage({super.key});
 
@@ -19,743 +44,670 @@ class HotelsHomePage extends StatefulWidget {
 }
 
 class _HotelsHomePageState extends State<HotelsHomePage> {
-  final List<HotelGroupData> _groups = kAllGroups;
-  final List<HotelData> _standaloneHotels = getStandaloneHotels();
+  final AuthController    _authCtrl     = Get.find<AuthController>();
+  final HotelController   _hotelCtrl    = Get.find<HotelController>();
+  final WishlistController _wishlistCtrl = Get.find<WishlistController>();
 
-  void _onExploreGroup(HotelGroupData group) {
-    Get.toNamed(AppRoutes.groupDetail, arguments: group);
+  int _activeFilterCount = 0;
+  int _selectedCategory  = 0;
+  HotelFilters _currentFilters = const HotelFilters();
+
+  // ── Static location data ─────────────────────────────────────────────────
+  static const List<_Location> _locations = [
+    _Location(city: 'Kyoto',    country: 'Singapore',         imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ4dQybk2scq35q4w1EXJdJzYv_3tFWeGMUpg&s'),
+    _Location(city: 'dkl',    country: 'Benin',      imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSch6211BElx-IPdJepwsdJ78nCrQVqVMKk8A&s'),
+    _Location(city: 'Bangalore',     country: 'India',   imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS2RTnvMXaqYt8kaJ0pSbJGNjL13Vds19xEiQ&s'),
+    _Location(city: 'New York', country: 'USA',         imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQi-On9BiwqKJUZTpuoYjHCqYfkLc9Dm4c5ng&s'),
+    _Location(city: 'Baga',    country: 'IN',       imageUrl: 'https://s7ap1.scene7.com/is/image/incredibleindia/baga-beach-goa-goa-baga-beach-3-attr-hero?qlt=82&ts=1742166173059'),
+    _Location(city: 'Calangute', country: 'IN',    imageUrl: 'https://content.r9cdn.net/rimg/dimg/0b/b2/7d5f811e-city-55845-166ea364f94.jpg?width=1366&height=768&xhint=1422&yhint=1025&crop=true'),
+    _Location(city: 'Bhubaneshwar',   country: 'India',          imageUrl: 'https://s7ap1.scene7.com/is/image/incredibleindia/1-lingaraj-temple-bhubaneshwar-odisha-city-hero?qlt=82&ts=1742167192930'),
+    _Location(city: 'Jaipur',   country: 'IN',   imageUrl: 'https://s7ap1.scene7.com/is/image/incredibleindia/hawa-mahal-jaipur-rajasthan-city-1-hero?qlt=82&ts=1742200253577'),
+    _Location(city: 'Rohini',   country: 'India',   imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTHUhL-0TWFP-EcoxBSwLUKiU20IKpzBSvMMw&s'),
+  ];
+
+  // ── Category pills ────────────────────────────────────────────────────────
+  // apiValue must match your backend's propertyType values exactly.
+  // Fixed: Removed duplicate 'Residency' entry
+  static const List<_Category> _categories = [
+    _Category(label: 'All',              icon: Icons.apps_rounded,           apiValue: null),
+    _Category(label: 'Business Hotel',   icon: Icons.business_center_rounded, apiValue: 'Business Hotel'),
+    _Category(label: 'Boutique Hotel',   icon: Icons.style_rounded,          apiValue: 'Boutique Hotel'),
+    _Category(label: 'Resort',           icon: Icons.beach_access_rounded,   apiValue: 'Resort'),
+    _Category(label: 'Residency',        icon: Icons.home_rounded,           apiValue: 'Residency'),
+    _Category(label: 'Guest House',      icon: Icons.holiday_village_rounded, apiValue: 'Guest House'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _wishlistCtrl.fetchWishlist();
   }
 
-  void _onExploreHotel(HotelData hotel) {
-    final hotelCtrl = Get.find<HotelController>();
-    final searchCtrl = Get.find<AppSearchController>();
+  /// Synchronizes the selected category pill with the current filters
+  void _syncCategoryFromFilters(HotelFilters filters) {
+    if (filters.propertyTypes.isEmpty) {
+      // No property type filter selected → select "All" category
+      if (_selectedCategory != 0) {
+        setState(() => _selectedCategory = 0);
+      }
+      return;
+    }
+    
+    // Find which category matches the first selected property type
+    final selectedType = filters.propertyTypes.first;
+    final matchingIndex = _categories.indexWhere(
+      (cat) => cat.apiValue == selectedType
+    );
+    
+    if (matchingIndex != -1 && _selectedCategory != matchingIndex) {
+      setState(() => _selectedCategory = matchingIndex);
+    } else if (matchingIndex == -1 && _selectedCategory != 0) {
+      // Selected property type doesn't match any category pill (e.g., multiple types selected)
+      setState(() => _selectedCategory = 0);
+    }
+  }
 
-    hotelCtrl.selectHotel(hotel);
+  /// Tap on a category pill → update filters and refresh hotel list
+  void _onCategoryTap(int index) {
+    setState(() => _selectedCategory = index);
+    final cat = _categories[index].apiValue;
+    
+    // Update filters: if "All" is selected, clear property types; otherwise set single type
+    final updatedFilters = _currentFilters.copyWith(
+      propertyTypes: cat != null ? [cat] : [],
+    );
+    
+    setState(() => _currentFilters = updatedFilters);
+    
+    // Update active filter count
+    _updateActiveFilterCount(updatedFilters);
+    
+    // Fetch hotels with the new filters
+    _hotelCtrl.fetchHotelsFromApi(filters: updatedFilters);
+  }
 
-    final now = DateTime.now();
-    searchCtrl.updateSearchPayload({
-      'propertyCode': hotel.code,
-      'startDate': now.add(const Duration(days: 1)).toIso8601String().split('T')[0],
-      'endDate': now.add(const Duration(days: 2)).toIso8601String().split('T')[0],
-      'guests': {
-        'adults': 1,
-        'children': 0,
-        'rooms': 1,
-        'roomsArray': [
-          {'adults': 1, 'children': 0, 'childAges': <int>[]},
-        ],
-      },
-      'numberOfRooms': 1,
-      'promocode': '',
+  /// Tap on a location card → open hotel list pre-filtered by city
+  void _onLocationTap(_Location loc) {
+    Get.toNamed(AppRoutes.batchHotels, arguments: {
+      'city':    loc.city,
+      'country': loc.country,
     });
-
-    Get.toNamed(AppRoutes.rooms);
   }
+
+  final LatestSearchService _latestSearchService = LatestSearchService();
+
+  Future<List<String>> _getHomeLatest() =>
+      _latestSearchService.getLatestCities(fromHomePage: true);
+
+  Future<List<String>> _getHomeSuggestions(String query) =>
+      Get.find<ApiController>().autocompleteCities(query);
+
+  void _onSearch(String query) async {
+    final city = query.trim();
+    if (city.isEmpty) return;
+
+    // Save into HOME shared-preferences (max 5, MRU, de-dupe)
+    await _latestSearchService.saveCity(
+      city: city,
+      fromHomePage: true,
+    );
+
+    Get.toNamed(AppRoutes.batchHotels, arguments: {'city': city});
+  }
+
+
+  void _updateActiveFilterCount(HotelFilters filters) {
+    setState(() {
+      _activeFilterCount = 
+          filters.starRatings.length + 
+          filters.amenities.length +
+          filters.propertyTypes.length + 
+          filters.propertyCategories.length;
+    });
+  }
+
+  void _onFilterTap() {
+    FilterBottomSheet.show(
+      context: context,
+      initialFilters: _currentFilters,
+      onApply: (filters) {
+        setState(() {
+          _currentFilters = filters;
+        });
+        
+        // Sync the category pill based on the applied filters
+        _syncCategoryFromFilters(filters);
+        
+        // Update active filter count
+        _updateActiveFilterCount(filters);
+        
+        // Re-fetch home list with new filters applied
+        _hotelCtrl.fetchHotelsFromApi(filters: filters);
+      },
+      onClear: () {
+        final emptyFilters = const HotelFilters();
+        setState(() {
+          _currentFilters = emptyFilters;
+          _activeFilterCount = 0;
+          _selectedCategory = 0; // Reset to "All" category
+        });
+        _hotelCtrl.fetchHotelsFromApi();
+      },
+    );
+  }
+
+  void _onExploreHotel(BatchHotelProperty hotel) {
+    Get.toNamed(AppRoutes.hotelDetails, arguments: hotel);
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          // ── Home Hero ─────────────────────────────────────────────
-          _buildHomeHero(),
+      body: Obx(() {
+        final isLoading = _hotelCtrl.isLoading.value;
+        final hotels    = _hotelCtrl.apiHotels;
+        final errorMsg  = _hotelCtrl.error.value;
 
-          // ── Hotel Groups Section ───────────────────────────────────
-          if (_groups.isNotEmpty) ...[
-            _buildSectionHeader('HOTEL GROUPS', 'Curated Collections'),
+        return CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: _buildHeader()),
             SliverToBoxAdapter(
-              child: SizedBox(
-                height: 280,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: _groups.length,
-                  itemBuilder: (ctx, i) => _GroupCard(
-                    group: _groups[i],
-                    onTap: () => _onExploreGroup(_groups[i]),
-                  ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: HotelSearchBar(
+                  onSearch:          _onSearch,
+                  onGetSuggestions:  _getHomeSuggestions,
+                  onGetLatest:       _getHomeLatest,
+                  onFilterTap:       _onFilterTap,
+                  onSearchIconTap:   () => Get.toNamed(AppRoutes.batchHotels),
+                  showFilters:       true,
+                  activeFilterCount: _activeFilterCount,
                 ),
               ),
             ),
-          ],
+            SliverToBoxAdapter(child: _buildCategories()),
 
-          // ── Standalone Hotels Section ─────────────────────────────
-          if (_standaloneHotels.isNotEmpty) ...[
-            _buildSectionHeader('OUR HOTELS', 'Individual Properties'),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (ctx, i) => _StandaloneHotelCard(
-                    hotel: _standaloneHotels[i],
-                    onExplore: () => _onExploreHotel(_standaloneHotels[i]),
+            // Optional: Active filter chips (commented out by default)
+            // if (_activeFilterCount > 0)
+            //   SliverToBoxAdapter(child: _buildActiveFilterChips()),
+
+            SliverToBoxAdapter(child: _buildLocations()),
+            SliverToBoxAdapter(child: _buildSectionHeader()),
+
+            // Hotel list
+            if (isLoading)
+              const SliverFillRemaining(
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primary, strokeWidth: 2.5),
+                ),
+              )
+            else if (errorMsg.isNotEmpty)
+              _buildErrorState(errorMsg)
+            else if (hotels.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (ctx, i) => SharedHotelCard(
+                      hotel:     hotels[i],
+                      onExplore: () => _onExploreHotel(hotels[i]),
+                    ),
+                    childCount: hotels.length,
                   ),
-                  childCount: _standaloneHotels.length,
+                ),
+              )
+            else
+              _buildEmptyState(),
+
+            const SliverToBoxAdapter(child: SizedBox(height: 48)),
+          ],
+        );
+      }),
+    );
+  }
+
+  // ── Header ────────────────────────────────────────────────────────────────
+  Widget _buildHeader() {
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment:  MainAxisAlignment.spaceBetween,
+          children: [
+            Obx(() {
+              final greeting = _authCtrl.greetingName;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Hello, $greeting',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          color:    AppColors.textMuted,
+                          fontWeight: FontWeight.w400)),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Book your\nperfect stay',
+                    style: TextStyle(
+                      fontSize:      26,
+                      fontWeight:    FontWeight.w700,
+                      color:         AppColors.textDark,
+                      height:        1.2,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ],
+              );
+            }),
+            const _WishlistButton(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Category pills ────────────────────────────────────────────────────────
+  Widget _buildCategories() {
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection:  Axis.horizontal,
+        padding:          const EdgeInsets.symmetric(horizontal: 20),
+        itemCount:        _categories.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final selected = _selectedCategory == i;
+          return GestureDetector(
+            onTap: () => _onCategoryTap(i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve:    Curves.easeOutCubic,
+              padding:  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.primary : Colors.transparent,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: selected ? AppColors.primary : AppColors.border,
+                  width: selected ? 1.5 : 1,
                 ),
               ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_categories[i].icon,
+                      size:  14,
+                      color: selected ? Colors.white : AppColors.textMuted),
+                  const SizedBox(width: 6),
+                  Text(_categories[i].label,
+                      style: TextStyle(
+                          fontSize:   12,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? Colors.white : AppColors.textMuted)),
+                ],
+              ),
             ),
-          ],
+          );
+        },
+      ),
+    );
+  }
 
-          const SliverToBoxAdapter(child: SizedBox(height: 40)),
+  // ── Active filter chips row (optional) ────────────────────────────────────
+  Widget _buildActiveFilterChips() {
+    final chips = <String>[
+      ..._currentFilters.starRatings.map((s) => '⭐ $s Stars'),
+      ..._currentFilters.propertyTypes,
+      ..._currentFilters.propertyCategories,
+      ..._currentFilters.amenities,
+    ];
+
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        children: [
+          ...chips.map((chip) => Container(
+            margin: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color:        const Color(0xFFE6F1FB),
+              borderRadius: BorderRadius.circular(20),
+              border:       Border.all(
+                  color: AppColors.primary.withOpacity(0.2)),
+            ),
+            child: Text(chip,
+                style: const TextStyle(
+                    fontSize:   12,
+                    fontWeight: FontWeight.w600,
+                    color:      AppColors.primary)),
+          )),
+          // Clear all chip
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _currentFilters    = const HotelFilters();
+                _activeFilterCount = 0;
+                _selectedCategory  = 0;
+              });
+              _hotelCtrl.fetchHotelsFromApi();
+            },
+            child: Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color:        const Color(0xFFFFE8E8),
+                borderRadius: BorderRadius.circular(20),
+                border:       Border.all(color: const Color(0xFFE24B4A).withOpacity(0.3)),
+              ),
+              child: const Text('Clear all ✕',
+                  style: TextStyle(
+                      fontSize:   12,
+                      fontWeight: FontWeight.w600,
+                      color:      Color(0xFFE24B4A))),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // ── Section header sliver ────────────────────────────────────
-  Widget _buildSectionHeader(String label, String title) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 3,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.primary, AppColors.secondary],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    ),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    letterSpacing: 2.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w300,
-                color: AppColors.textDark,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
+  // ── Location strip ────────────────────────────────────────────────────────
+  Widget _buildLocations() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Popular Destinations',
+                  style: TextStyle(
+                      fontSize:   16,
+                      fontWeight: FontWeight.w700,
+                      color:      AppColors.textDark)),
+            ],
+          ),
         ),
+        SizedBox(
+          height: 140,
+          child: ListView.separated(
+            scrollDirection:  Axis.horizontal,
+            padding:          const EdgeInsets.symmetric(horizontal: 20),
+            itemCount:        _locations.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _LocationCard(
+              location: _locations[i],
+              onTap:    () => _onLocationTap(_locations[i]),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+
+  // ── Section header ────────────────────────────────────────────────────────
+  Widget _buildSectionHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      child: Row(
+        children: [
+          Container(
+            width: 3, height: 36,
+            decoration: BoxDecoration(
+                color:        AppColors.primary,
+                borderRadius: BorderRadius.circular(2)),
+          ),
+          const SizedBox(width: 12),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('OUR HOTELS',
+                  style: TextStyle(
+                      fontSize:      10,
+                      letterSpacing: 2,
+                      fontWeight:    FontWeight.w700,
+                      color:         AppColors.primary)),
+              SizedBox(height: 3),
+              Text('All Properties',
+                  style: TextStyle(
+                      fontSize:      17,
+                      fontWeight:    FontWeight.w700,
+                      color:         AppColors.textDark,
+                      letterSpacing: -0.3)),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  // ── Home Hero SliverAppBar ───────────────────────────────────
-  Widget _buildHomeHero() {
-    return SliverAppBar(
-      expandedHeight: 320,
-      pinned: true,
-      backgroundColor: AppColors.primary,
-      automaticallyImplyLeading: false,
-      flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.parallax,
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Background image
-            Image.asset(
-              'assets/images/home_bg.jpg',
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                color: AppColors.primary,
+  Widget _buildErrorState(String msg) => SliverFillRemaining(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 72, height: 72,
+                decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.06),
+                    shape: BoxShape.circle),
+                child: Icon(Icons.error_outline_rounded,
+                    size: 36, color: AppColors.primary.withOpacity(0.4)),
               ),
-            ),
-            // Dark overlay
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withOpacity(0.3),
-                    Colors.black.withOpacity(0.6),
+              const SizedBox(height: 16),
+              Text(msg,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: AppColors.textMuted, fontSize: 14, height: 1.5)),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: () => _hotelCtrl.fetchHotelsFromApi(filters: _currentFilters),
+                icon:  const Icon(Icons.refresh_rounded,
+                    size: 16, color: Colors.white),
+                label: const Text('Retry',
+                    style: TextStyle(color: Colors.white, fontSize: 14)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 24, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildEmptyState() => SliverFillRemaining(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 88, height: 88,
+                decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.06),
+                    shape: BoxShape.circle),
+                child: Icon(Icons.hotel_rounded,
+                    size: 44, color: AppColors.primary.withOpacity(0.25)),
+              ),
+              const SizedBox(height: 18),
+              const Text('No hotels available',
+                  style: TextStyle(
+                      fontSize:   16,
+                      fontWeight: FontWeight.w600,
+                      color:      AppColors.textDark)),
+              const SizedBox(height: 6),
+              const Text('Check back soon for new properties',
+                  style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+            ],
+          ),
+        ),
+      );
+}
+
+// ── Location card ─────────────────────────────────────────────────────────────
+class _LocationCard extends StatefulWidget {
+  final _Location  location;
+  final VoidCallback onTap;
+  const _LocationCard({required this.location, required this.onTap});
+
+  @override
+  State<_LocationCard> createState() => _LocationCardState();
+}
+
+class _LocationCardState extends State<_LocationCard> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown:   (_) => setState(() => _pressed = true),
+      onTapUp:     (_) { setState(() => _pressed = false); widget.onTap(); },
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale:    _pressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        child: Container(
+          width: 110,
+          decoration: BoxDecoration(
+            color:        Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border:       Border.all(color: AppColors.border),
+            boxShadow: [
+              BoxShadow(
+                  color:      Colors.black.withOpacity(0.06),
+                  blurRadius: 8,
+                  offset:     const Offset(0, 2)),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CachedNetworkImage(
+                      imageUrl:    widget.location.imageUrl,
+                      fit:         BoxFit.cover,
+                      placeholder: (_, __) => Container(
+                          color: AppColors.primary.withOpacity(0.06)),
+                      errorWidget: (_, __, ___) => Container(
+                          color:  AppColors.primary.withOpacity(0.06),
+                          child:  Icon(Icons.image_not_supported_outlined,
+                              size:  24,
+                              color: AppColors.primary.withOpacity(0.3))),
+                    ),
+                    Positioned(
+                      bottom: 0, left: 0, right: 0,
+                      child: Container(
+                        height: 40,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin:  Alignment.topCenter,
+                            end:    Alignment.bottomCenter,
+                            colors: [Colors.transparent, Color(0x880D1B2A)],
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
-            // Content
-            Positioned(
-              bottom: 40,
-              left: 20,
-              right: 20,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondary.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: AppColors.secondary.withOpacity(0.4),
-                      ),
-                    ),
-                    child: const Text(
-                      'WELCOME',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Discover Your\nPerfect Stay',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w800,
-                      height: 1.15,
-                      shadows: [Shadow(color: Colors.black38, blurRadius: 8)],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${kAllHotels.length} premium hotels across Dubai',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.85),
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  GROUP CARD  (horizontal scroll)
-// ═══════════════════════════════════════════════════════════════════════════
-class _GroupCard extends StatefulWidget {
-  final HotelGroupData group;
-  final VoidCallback onTap;
-
-  const _GroupCard({required this.group, required this.onTap});
-
-  @override
-  State<_GroupCard> createState() => _GroupCardState();
-}
-
-class _GroupCardState extends State<_GroupCard> {
-  bool _pressed = false;
-
-  Color get _primary => parseColor(widget.group.primaryColor, AppColors.primary);
-
-  @override
-  Widget build(BuildContext context) {
-    final group = widget.group;
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 120),
-        child: Container(
-          width: 260,
-          margin: const EdgeInsets.only(right: 16, bottom: 8, top: 4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: _primary.withOpacity(0.12),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Hero image
-                SizedBox(
-                  height: 150,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      group.heroImageUrl.isNotEmpty
-                          ? CachedNetworkImage(
-                              imageUrl: group.heroImageUrl,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => _imgPlaceholder(),
-                            )
-                          : _imgPlaceholder(),
-                      // Gradient overlay
-                      Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              Colors.black.withOpacity(0.6),
-                            ],
-                          ),
-                        ),
-                      ),
-                      // Property count badge
-                      Positioned(
-                        top: 12,
-                        right: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.5),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${group.hotels.length} ${group.hotels.length == 1 ? 'Hotel' : 'Hotels'}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Logo
-                      Positioned(
-                        bottom: 12,
-                        left: 12,
-                        child: group.logoUrl.isNotEmpty
-                            ? CachedNetworkImage(
-                                imageUrl: group.logoUrl,
-                                height: 24,
-                                fit: BoxFit.contain,
-                                errorWidget: (_, __, ___) => const SizedBox(),
-                              )
-                            : const SizedBox(),
-                      ),
-                    ],
-                  ),
-                ),
-                // Text content
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        group.name,
+              Container(
+                color:   Colors.white,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.location.city,
                         style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textDark,
-                          height: 1.2,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        group.heroSubtitle,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[600],
-                        ),
+                            fontSize:   12,
+                            fontWeight: FontWeight.w700,
+                            color:      AppColors.textDark),
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Icon(Icons.explore_rounded, size: 14, color: _primary),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Explore Group',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: _primary,
-                            ),
-                          ),
-                          Icon(Icons.arrow_forward_rounded, size: 14, color: _primary),
-                        ],
-                      ),
-                    ],
-                  ),
+                        overflow:   TextOverflow.ellipsis),
+                    const SizedBox(height: 2),
+                    Text(widget.location.country,
+                        style: const TextStyle(
+                            fontSize: 10, color: AppColors.textMuted),
+                        maxLines: 1,
+                        overflow:   TextOverflow.ellipsis),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _imgPlaceholder() => Container(
-        color: _primary.withOpacity(0.15),
-        child: Center(
-          child: Icon(Icons.apartment_rounded,
-              size: 40, color: _primary.withOpacity(0.3)),
-        ),
-      );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-//  STANDALONE HOTEL CARD  (vertical list)
-// ═══════════════════════════════════════════════════════════════════════════
-class _StandaloneHotelCard extends StatefulWidget {
-  final HotelData hotel;
-  final VoidCallback onExplore;
-
-  const _StandaloneHotelCard({required this.hotel, required this.onExplore});
-
-  @override
-  State<_StandaloneHotelCard> createState() => _StandaloneHotelCardState();
-}
-
-class _StandaloneHotelCardState extends State<_StandaloneHotelCard> {
-  bool _pressed = false;
-
-  Color get _primary => parseColor(widget.hotel.primaryColor, AppColors.primary);
-
-  @override
-  Widget build(BuildContext context) {
-    final hotel = widget.hotel;
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onExplore();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.985 : 1.0,
-        duration: const Duration(milliseconds: 120),
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: _primary.withOpacity(0.08),
-                blurRadius: 20,
-                offset: const Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Colors.black.withOpacity(0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
               ),
             ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Hero Image
-                SizedBox(
-                  height: 200,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      hotel.heroImageUrl.isNotEmpty
-                          ? CachedNetworkImage(
-                              imageUrl: hotel.heroImageUrl,
-                              fit: BoxFit.cover,
-                              placeholder: (_, __) => _imgPlaceholder(),
-                              errorWidget: (_, __, ___) => _imgPlaceholder(),
-                            )
-                          : _imgPlaceholder(),
-
-                      // Bottom gradient
-                      Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          height: 80,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.transparent,
-                                Colors.black.withOpacity(0.5),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Type badge
-                      Positioned(
-                        top: 14,
-                        left: 14,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: _primary,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            hotel.type,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Logo on image
-                      if (hotel.logoUrl.isNotEmpty)
-                        Positioned(
-                          bottom: 12,
-                          left: 14,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: CachedNetworkImage(
-                              imageUrl: hotel.logoUrl,
-                              height: 22,
-                              fit: BoxFit.contain,
-                              errorWidget: (_, __, ___) => const SizedBox(),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-
-                // Content
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        hotel.name,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textDark,
-                          height: 1.2,
-                        ),
-                      ),
-                      if (hotel.address.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.location_on_outlined,
-                                size: 13, color: Colors.grey[500]),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                hotel.address,
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: Colors.grey[600],
-                                    height: 1.4),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (hotel.aboutDescription.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          hotel.aboutDescription,
-                          style: TextStyle(
-                              fontSize: 12.5,
-                              color: Colors.grey[600],
-                              height: 1.55),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                      if (hotel.amenities.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: hotel.amenities
-                              .take(4)
-                              .map((a) => _AmenityBadge(label: a, color: _primary))
-                              .toList(),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                // Divider
-                Container(
-                  margin: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-                  height: 1,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.transparent,
-                        _primary.withOpacity(0.22),
-                        AppColors.secondary.withOpacity(0.22),
-                        Colors.transparent,
-                      ],
-                      stops: const [0, 0.3, 0.7, 1],
-                    ),
-                  ),
-                ),
-
-                // Explore button
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: _ExploreButton(
-                    onTap: widget.onExplore,
-                    primaryColor: _primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
   }
-
-  Widget _imgPlaceholder() => Container(
-        color: _primary.withOpacity(0.08),
-        child: Center(
-          child: Icon(Icons.hotel_rounded,
-              size: 48, color: _primary.withOpacity(0.3)),
-        ),
-      );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-//  Amenity Badge
-// ─────────────────────────────────────────────────────────────────────────
-class _AmenityBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-  const _AmenityBadge({required this.label, required this.color});
+// ── Wishlist button ───────────────────────────────────────────────────────────
+class _WishlistButton extends StatelessWidget {
+  const _WishlistButton();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.22)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-//  Explore Button
-// ─────────────────────────────────────────────────────────────────────────
-class _ExploreButton extends StatefulWidget {
-  final VoidCallback onTap;
-  final Color primaryColor;
-  const _ExploreButton({required this.onTap, required this.primaryColor});
-
-  @override
-  State<_ExploreButton> createState() => _ExploreButtonState();
-}
-
-class _ExploreButtonState extends State<_ExploreButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
+    final wishlistCtrl = Get.find<WishlistController>();
     return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 130),
-        height: 50,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: _pressed
-                ? [
-                    widget.primaryColor.withOpacity(0.8),
-                    widget.primaryColor.withOpacity(0.8),
-                  ]
-                : [widget.primaryColor, widget.primaryColor.withOpacity(0.85)],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: _pressed
-              ? []
-              : [
-                  BoxShadow(
-                    color: widget.primaryColor.withOpacity(0.3),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-        ),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+      onTap: () => Get.toNamed(AppRoutes.wishlist),
+      child: Obx(() {
+        final hasItems = wishlistCtrl.wishlistItems.isNotEmpty;
+        return Stack(
+          clipBehavior: Clip.none,
           children: [
-            Icon(Icons.explore_rounded, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text(
-              'Explore',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
+            Container(
+              width: 42, height: 42,
+              decoration: BoxDecoration(
+                color:  Colors.white,
+                shape:  BoxShape.circle,
+                border: Border.all(color: AppColors.border),
+                boxShadow: [
+                  BoxShadow(
+                      color:      Colors.black.withOpacity(0.05),
+                      blurRadius: 8,
+                      offset:     const Offset(0, 2)),
+                ],
+              ),
+              child: Icon(
+                hasItems
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_outlined,
+                color: hasItems ? Colors.red : AppColors.textDark,
+                size:  20,
               ),
             ),
-            SizedBox(width: 8),
-            Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 16),
+            if (hasItems)
+              Positioned(
+                top: 4, right: 4,
+                child: Container(
+                  width: 10, height: 10,
+                  decoration: BoxDecoration(
+                    color:  Colors.red,
+                    shape:  BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                ),
+              ),
           ],
-        ),
-      ),
+        );
+      }),
     );
   }
 }
-

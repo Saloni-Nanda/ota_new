@@ -263,10 +263,18 @@ class _SearchWidgetState extends State<SearchWidget>
     Get.find<search_ctrl.AppSearchController>().updateSearchPayload(_payload);
   }
 
+  String get _effectivePropertyCode {
+    if (propertyCode.isNotEmpty) return propertyCode;
+    final selectedHotel = hotelCtrl.selectedHotel.value;
+    return (selectedHotel?['code'] ?? selectedHotel?['id'] ?? '').toString();
+  }
+
   Map<String, dynamic> get _payload => {
-    "propertyCode": propertyCode,
+    "propertyCode": _effectivePropertyCode,
     "startDate": checkIn.toIso8601String().split('T')[0],
     "endDate": checkOut.toIso8601String().split('T')[0],
+    "location": "",
+    "numberOfRooms": rooms,
     "guests": {
       "adults": totalAdults,
       "children": totalChildren,
@@ -281,9 +289,8 @@ class _SearchWidgetState extends State<SearchWidget>
           )
           .toList(),
     },
-    "location": "",
-    "numberOfRooms": rooms,
     "promocode": "",
+    //"deviceType": "mobile",
   };
 
   /// Two-tap range selection.
@@ -310,9 +317,11 @@ class _SearchWidgetState extends State<SearchWidget>
   }
 
   void _performSearch() {
-    Get.find<search_ctrl.AppSearchController>().updateSearchPayload(_payload);
+    final searchController = Get.find<search_ctrl.AppSearchController>();
+    searchController.updateSearchPayload(_payload);
+    debugPrint('SearchWidget: update search payload -> $_payload');
     if (widget.showEditText && widget.onModifySearch != null) {
-      widget.onModifySearch!();
+      Future.microtask(widget.onModifySearch!);
     } else {
       Get.toNamed('/rooms');
     }

@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.royal_continent"
+    namespace = "com.example.ota"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.royal_continent"
+        applicationId = "com.example.ota"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

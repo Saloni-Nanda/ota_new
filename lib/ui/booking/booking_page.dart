@@ -187,25 +187,29 @@ class _BookingPageState extends State<BookingPage>
       }
 
       if (_selectedAddons.isNotEmpty) {
-        final List<Map<String, dynamic>> parsedAddons = [];
-        for (var addon in _selectedAddons) {
-          parsedAddons.add({
-            "addOnId": addon['id'] ?? '',
-            "availability": [
-              {
-                "date": "${widget.startDate}T00:00:00.000Z",
-                "quantity": addon['quantity'] ?? 1,
-              },
-            ],
-          });
-        }
-        payload['parsedAddons'] = parsedAddons;
+        payload['parsedAddons'] = _buildParsedAddons(_selectedAddons);
+      }
+
+      final includedAddons = _extractIncludedAddonIds(widget.ratePlan);
+      if (includedAddons.isNotEmpty) {
+        payload['includedAddons'] = includedAddons;
       }
 
       // Add guestDistribution from fetchRoomsAPI searchCriteria.guests equivalent (roomsArray)
       final searchController = Get.find<search_ctrl.AppSearchController>();
       payload['guestDistribution'] =
           searchController.searchPayload['guests']['roomsArray'];
+
+      // Add child ages at root level
+      List<int> childAges = [];
+      for (var controllers in _childControllers) {
+        final dob = controllers['dob']?.text ?? '';
+        if (dob.isNotEmpty) {
+          final age = (DateTime.now().difference(DateTime.parse(dob)).inDays ~/ 365);
+          childAges.add(age);
+        }
+      }
+      payload['childAges'] = childAges;
 
       final result = await Get.find<ApiController>().getPrice(payload);
 
@@ -228,6 +232,106 @@ class _BookingPageState extends State<BookingPage>
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  List<Map<String, dynamic>> _buildAddonAvailability(
+    String startDate,
+    String endDate,
+    int quantity,
+  ) {
+    final start = DateTime.parse(startDate);
+    final end = DateTime.parse(endDate);
+    final current = DateTime.utc(start.year, start.month, start.day);
+    final last = DateTime.utc(end.year, end.month, end.day);
+    final availability = <Map<String, dynamic>>[];
+
+    for (var date = current;
+        !date.isAfter(last);
+        date = date.add(const Duration(days: 1))) {
+      availability.add({
+        'date': '${date.toIso8601String().split('T')[0]}T00:00:00.000Z',
+        'quantity': quantity,
+      });
+    }
+
+    return availability;
+  }
+
+  List<Map<String, dynamic>> _buildParsedAddons(
+    List<Map<String, dynamic>> addons,
+  ) {
+    final grouped = <String, Map<String, dynamic>>{};
+
+    for (final addon in addons) {
+      final addOnId = (addon['id'] ?? addon['addOnId'] ?? '').toString();
+      final selectedDate =
+          addon['selectedDate'] ?? addon['date'] ?? (addon['dates'] is List ? (addon['dates'] as List).cast<String?>().firstWhere((d) => d != null, orElse: () => null) : null);
+      if (addOnId.isEmpty || selectedDate == null) continue;
+
+      final quantity = addon['quantity'] as int? ?? 1;
+      final dateString = selectedDate.toString();
+
+      final entry = grouped.putIfAbsent(addOnId, () {
+        return {
+          'addOnId': addOnId,
+          'availability': <Map<String, dynamic>>[],
+        };
+      });
+
+      (entry['availability'] as List<Map<String, dynamic>>).add({
+        'date': _formatAddonDate(dateString),
+        'quantity': quantity,
+      });
+    }
+
+    return grouped.values.toList();
+  }
+
+  String _formatAddonDate(String raw) {
+    try {
+      final date = DateTime.parse(raw);
+      final dateOnly = DateTime.utc(date.year, date.month, date.day);
+      return '${dateOnly.toIso8601String().split('T')[0]}T00:00:00.000Z';
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  List<String> _extractIncludedAddonIds(Map<String, dynamic> ratePlan) {
+    final addonIds = <String>{};
+
+    void addId(dynamic value) {
+      if (value == null) return;
+      final id = value is String ? value : value is num ? value.toString() : null;
+      if (id != null && id.isNotEmpty) {
+        addonIds.add(id);
+      }
+    }
+
+    void collectFromAddonList(dynamic listValue) {
+      if (listValue is! List) return;
+      for (final item in listValue) {
+        if (item is Map<String, dynamic>) {
+          addId(item['id'] ?? item['addOnId'] ?? item['addonId']);
+          if (item['addon'] is Map<String, dynamic>) {
+            addId((item['addon'] as Map<String, dynamic>)['id'] ??
+                (item['addon'] as Map<String, dynamic>)['addOnId'] ??
+                (item['addon'] as Map<String, dynamic>)['addonId']);
+          }
+        }
+      }
+    }
+
+    if (ratePlan['comboLevel'] is Map<String, dynamic>) {
+      final comboLevel = ratePlan['comboLevel'] as Map<String, dynamic>;
+      collectFromAddonList(comboLevel['addons']);
+      collectFromAddonList(comboLevel['addOns']);
+    }
+
+    collectFromAddonList(ratePlan['addons']);
+    collectFromAddonList(ratePlan['addOns']);
+
+    return addonIds.toList();
   }
 
   // Helper method for pretty printing
@@ -317,6 +421,36 @@ class _BookingPageState extends State<BookingPage>
           sum +
           ((addon['price'] as num) * (addon['quantity'] as num)).toDouble(),
     );
+  }
+
+  double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is int) return value.toDouble();
+    if (value is double) return value;
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
+  }
+
+  double _roomPriceTotalAmount(Map<String, dynamic> data) {
+    if (data['roomPrice'] is Map<String, dynamic>) {
+      return _toDouble((data['roomPrice'] as Map<String, dynamic>)['totalAmount']);
+    }
+    if (data['roomPrice'] is List && (data['roomPrice'] as List).isNotEmpty) {
+      final first = (data['roomPrice'] as List).first;
+      if (first is Map<String, dynamic>) {
+        return _toDouble(first['totalAmount']);
+      }
+    }
+    if (data['roomprice'] is Map<String, dynamic>) {
+      return _toDouble((data['roomprice'] as Map<String, dynamic>)['totalAmount']);
+    }
+    if (data['roomprice'] is List && (data['roomprice'] as List).isNotEmpty) {
+      final first = (data['roomprice'] as List).first;
+      if (first is Map<String, dynamic>) {
+        return _toDouble(first['totalAmount']);
+      }
+    }
+    return 0.0;
   }
 
   @override
@@ -788,6 +922,27 @@ class _BookingPageState extends State<BookingPage>
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        if (index == 0) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'Optional batch',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
                         const Spacer(),
                         // Add remove button if needed later
                       ],
@@ -798,12 +953,9 @@ class _BookingPageState extends State<BookingPage>
                         Expanded(
                           child: _buildElegantField(
                             controller: _childControllers[index]['firstName']!,
-                            label: 'First Name',
+                            label: 'First Name (optional)',
                             icon: Icons.child_care_outlined,
                             validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'First name is required';
-                              }
                               return null;
                             },
                           ),
@@ -812,12 +964,9 @@ class _BookingPageState extends State<BookingPage>
                         Expanded(
                           child: _buildElegantField(
                             controller: _childControllers[index]['lastName']!,
-                            label: 'Last Name',
+                            label: 'Last Name (optional)',
                             icon: Icons.child_care_outlined,
                             validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Last name is required';
-                              }
                               return null;
                             },
                           ),
@@ -989,12 +1138,21 @@ class _BookingPageState extends State<BookingPage>
   }
 
   Widget _buildPriceSummarySection(double addonsTotal) {
+    final roomPriceTotal = _roomPriceTotalAmount(_priceData!);
     return _buildRoyalCard(
       sectionTitle: 'PRICE SUMMARY',
       sectionIcon: Icons.receipt_long_outlined,
       child: Column(
         children: [
           PriceBreakdownWidget(priceData: _priceData!),
+
+          if (roomPriceTotal > 0)
+            _buildSummaryRow(
+              icon: Icons.room_service_outlined,
+              label: 'Room Total',
+              value:
+                  '${_priceData?['currencyCode'] ?? 'USD'} ${roomPriceTotal.toStringAsFixed(2)}',
+            ),
 
           if (addonsTotal > 0)
             _buildSummaryRow(
@@ -1417,47 +1575,54 @@ class _BookingPageState extends State<BookingPage>
         'type': 'child',
         'firstName': controllers['firstName']?.text ?? '',
         'lastName': controllers['lastName']?.text ?? '',
-        'dob': dob,
+        'dateOfBirth': dob,
         'age': dob.isNotEmpty
             ? (DateTime.now().difference(DateTime.parse(dob)).inDays ~/ 365)
             : 0,
       });
     }
 
-    final numberOfNights = _calculateNights();
-
     final searchController = Get.find<search_ctrl.AppSearchController>();
     final roomsArray = searchController.searchPayload['guests']['roomsArray'];
+    final roomName = widget.room['roomName'] ??
+        widget.room['room_name'] ??
+        widget.room['name'] ??
+        widget.ratePlan['ratePlanName'] ??
+        widget.ratePlan['name'] ??
+        '';
+    final promoText = searchController.searchPayload['promocode'] as String? ?? '';
+    final currencyCode = widget.ratePlan['currencyCode'] ??
+        _priceData?['currencyCode'] ??
+        'USD';
 
     final bookingDetails = {
-      'startDate': widget.startDate,
-      'endDate': widget.endDate,
       'propertyCode': finalPropertyCode,
+      'reservationStartDate': widget.startDate,
+      'reservationEndDate': widget.endDate,
       'hotelName': widget.hotelName,
+      'roomName': roomName,
       'roomTypeCode':
           widget.room['invTypeCode'] ??
           widget.room['roomTypeCode'] ??
           widget.room['room_type'] ??
           '',
-      'numberOfRooms': 1,
-      'finalPrice': _priceData, // ← ADDED
-      'currency':
-          widget.ratePlan['currencyCode'] ??
-          _priceData?['currencyCode'] ??
-          'USD',
-      'email': _emailController.text.trim(),
-      'phone': _phoneController.text.trim(),
+      'bookingUserEmail': _emailController.text.trim(),
+      'bookingUserPhone': _phoneController.text.trim(),
+      'numberOfRooms': roomsArray is List ? roomsArray.length : 1,
+      'finalPrice': _priceData,
+      'promoCode': promoText,
+      'currencyCode': currencyCode,
       'guests': {
-        'rooms': 1,
+        'rooms': roomsArray is List ? roomsArray.length : 1,
         'adults': widget.adults,
         'children': widget.children,
-        'roomsArray': roomsArray, // ← ADDED
+        'roomsArray': roomsArray,
       },
       'guestDetails': guestDetails,
-      'ratePlanCode': widget.ratePlan['ratePlanCode'],
+      'ratePlanCode': widget.ratePlan['ratePlanCode'] ?? '',
       'paymentMethod': 'pay_at_hotel',
       'bookingSource': 'direct',
-      'selectedPromotions': widget.discountApplied ? ['10% Discount'] : [],
+      'selectedPromotions': [],
       'selectedAddons': _selectedAddons.map((addon) {
         final price = (addon['price'] as num?) ?? 0;
         final quantity = (addon['quantity'] as num?) ?? 1;
@@ -1467,14 +1632,15 @@ class _BookingPageState extends State<BookingPage>
           'addonName': addon['name'] ?? '',
           'addonCode': addon['addonCode'] ?? '',
           'availabilityId': addon['availabilityId'] ?? '',
-          'date': dates.isNotEmpty ? dates[0] : widget.startDate,
+          'date': addon['selectedDate'] ?? widget.startDate,
           'price': price,
           'quantity': quantity,
           'totalPrice': price * quantity,
           'type': addon['postingRhythm'] ?? 'per_stay',
         };
       }).toList(),
-      'promoCode': null,
+      'platforms': 'web',
+      'isLoyalityGuest': widget.discountApplied,
     };
 
     Get.to(

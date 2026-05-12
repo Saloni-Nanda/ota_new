@@ -1,6 +1,7 @@
-# TODO: Group-aware hotel filtering
-
-- [x] 1. Add `getRelatedHotels()` helper to `hotels_data.dart`
-- [x] 2. Update `SearchWidget._loadConfig()` to only show same-group hotels
-- [x] 3. Update `RoomsListWidget._buildEmptyState()` to only show same-group hotels
+# TODO
+- [ ] Update `WishlistController` to expose reactive `RxSet<String>` (propertyIds) for fast UI toggle.
+- [ ] Update `fetchWishlist()` to populate the set (and still keep `wishlistItems` updated).
+- [ ] Add optimistic update (or at least immediate set update) in `addToWishlist` / `removeFromWishlist` after success.
+- [ ] (If needed) adjust heart button widget to rely on the reactive set.
+- [ ] Run `flutter analyze` (and/or tests) to ensure no build errors.
 

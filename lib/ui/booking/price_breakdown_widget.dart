@@ -34,6 +34,28 @@ class PriceBreakdownWidgetState extends State<PriceBreakdownWidget> {
     return 0.0;
   }
 
+  double _roomPriceTotalAmount(Map<String, dynamic> data) {
+    if (data['roomPrice'] is Map<String, dynamic>) {
+      return _toDouble((data['roomPrice'] as Map<String, dynamic>)['totalAmount']);
+    }
+    if (data['roomPrice'] is List && (data['roomPrice'] as List).isNotEmpty) {
+      final first = (data['roomPrice'] as List).first;
+      if (first is Map<String, dynamic>) {
+        return _toDouble(first['totalAmount']);
+      }
+    }
+    if (data['roomprice'] is Map<String, dynamic>) {
+      return _toDouble((data['roomprice'] as Map<String, dynamic>)['totalAmount']);
+    }
+    if (data['roomprice'] is List && (data['roomprice'] as List).isNotEmpty) {
+      final first = (data['roomprice'] as List).first;
+      if (first is Map<String, dynamic>) {
+        return _toDouble(first['totalAmount']);
+      }
+    }
+    return 0.0;
+  }
+
   // ─── Public: called by parent's info-icon tap ─────────────────────────────
   void showPriceDetailsPopup(BuildContext context) {
     final key = widget.infoIconKey;
@@ -79,6 +101,7 @@ class PriceBreakdownWidgetState extends State<PriceBreakdownWidget> {
     final currentChargeableAmount = _toDouble(d['currentChargeableAmount']);
     final loyalityDiscount = _toDouble(d['loyalityDiscount']);
     final totalAddonAmt = _toDouble(d['totalAddonAmount']);
+    final roomPriceTotal = _roomPriceTotalAmount(d);
     
     // Get arrays directly from API
     final taxBreakdown = d['taxBrakeDown'] as List? ?? [];
@@ -89,6 +112,14 @@ class PriceBreakdownWidgetState extends State<PriceBreakdownWidget> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (roomPriceTotal > 0) ...[
+          _buildLineItem(
+            label: 'Room Price',
+            sublabel: 'Selected room total',
+            value: '$currency ${roomPriceTotal.toStringAsFixed(2)}',
+          ),
+          const _DashedDivider(),
+        ],
         // ── Base Amount ────────────────────────────────────────────────────
         _buildLineItem(
           label: 'Base Amount',

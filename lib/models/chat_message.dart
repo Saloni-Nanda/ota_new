@@ -2,7 +2,7 @@ import 'package:hive/hive.dart';
 
 part 'chat_message.g.dart'; // ← will be generated
 
-@HiveType(typeId: 2) // Choose a unique typeId (different from BookingModel)
+@HiveType(typeId: 0)
 class ChatMessage extends HiveObject {
   @HiveField(0)
   String action;
