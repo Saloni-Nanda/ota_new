@@ -46,7 +46,8 @@ class HotelController extends GetxController {
       );
       if (result['success'] == true) {
         final response = BatchHotelsResponse.fromJson(result['data']);
-        apiHotels.assignAll(response.properties);
+        apiHotels.clear();
+        apiHotels.addAll(response.properties);
       } else {
         error.value = result['error'] ?? 'Failed to load hotels';
       }

@@ -387,7 +387,7 @@ class _ModifyBookingPageState extends State<ModifyBookingPage>
         elevation: 0,
         backgroundColor: AppColors.primary,
         leading: IconButton(
-          onPressed: () => Get.back(),
+          onPressed: () => {Get.back(),Get.back()},
           icon: const Icon(
             Icons.arrow_back_ios_new_rounded,
             color: Colors.white,

@@ -18,9 +18,38 @@ class HotelDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hotel = Get.arguments as BatchHotelProperty;
+    final args = Get.arguments;
+
+    // Route arguments are not always strongly typed.
+    // Some pages pass `BatchHotelProperty`, others pass a raw `Map`.
+    final BatchHotelProperty hotel = args is BatchHotelProperty
+        ? args
+        : (args is Map<String, dynamic>
+            ? BatchHotelProperty.fromJson(args)
+            : BatchHotelProperty(
+                id: '',
+                propertyCode: '',
+                propertyName: '',
+                propertyEmail: '',
+                propertyContact: '',
+                starRating: 0,
+                description: '',
+                image: const [],
+                address: HotelAddress(
+                  city: '',
+                  state: '',
+                  country: '',
+                  latitude: 0,
+                  longitude: 0,
+                ),
+                propertyType: null,
+                propertyCategory: null,
+                amenities: const [],
+              ));
+
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
+
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: const Color(0xFFF6F8FA),

@@ -9,8 +9,11 @@ import 'package:royalcontinent/utils/app_theme.dart';
 class HotelSearchBar extends StatefulWidget {
   final String initialQuery;
 
-  /// Fired when user presses enter or taps search icon or a suggestion.
+  /// Fired when user presses enter or taps search icon.
   final ValueChanged<String> onSearch;
+
+  /// Fired when user types; will be debounced from inside the widget.
+  final ValueChanged<String>? onQueryChangedDebounced;
 
   /// Called after debounce when user types.
   /// Should return city suggestions.
@@ -30,6 +33,7 @@ class HotelSearchBar extends StatefulWidget {
     super.key,
     this.initialQuery = '',
     required this.onSearch,
+    this.onQueryChangedDebounced,
     this.onGetSuggestions,
     this.onGetLatest,
     this.onFilterTap,
@@ -119,51 +123,27 @@ class _HotelSearchBarState extends State<HotelSearchBar> {
   }
 
   bool get _shouldShowLatest {
-    final query = _controller.text.trim();
-    return query.isEmpty || query.length < 3;
+    // Requirement: don't show suggestions dropdown for this feature.
+    return false;
   }
+
+
+
 
   void _onTyping() {
     final query = _controller.text.trim();
 
-    if (_shouldShowLatest) {
-      // Show latest searches for empty or very short input.
-      setState(() => _suggestions = <String>[]);
-      if (_focused) _loadLatestIfNeeded();
-      return;
-    }
-
-    if (widget.onGetSuggestions == null) return;
-
+    // No dropdown suggestions UI in this screen (per requirement),
+    // but we still debounce the query and notify parent.
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(_debounceDuration, () async {
-      final q = _controller.text.trim();
-      if (q.isEmpty || q.length < 3) return;
-
-      setState(() => _loading = true);
-      try {
-        final res = await widget.onGetSuggestions!(q);
-        if (!mounted) return;
-        // Keep only unique, preserve order
-        final seen = <String>{};
-        final unique = <String>[];
-        for (final c in res) {
-          final v = c.trim();
-          if (v.isEmpty) continue;
-          if (seen.add(v.toLowerCase())) unique.add(v);
-        }
-        _suggestions = unique.take(8).toList();
-      } catch (_) {
-        if (!mounted) return;
-        _suggestions = <String>[];
-      } finally {
-        if (mounted) setState(() => _loading = false);
-      }
+    _debounceTimer = Timer(_debounceDuration, () {
+      widget.onQueryChangedDebounced?.call(query);
     });
   }
 
   @override
   void dispose() {
+
     _debounceTimer?.cancel();
     _controller.removeListener(_onTyping);
     _controller.dispose();
@@ -172,22 +152,32 @@ class _HotelSearchBarState extends State<HotelSearchBar> {
   }
 
   void _onSubmit() {
-    final q = _controller.text.trim();
-    if (q.isEmpty) return;
-
-    widget.onSearch(q);
+    // Search icon and Enter key do nothing on home page.
     _focusNode.unfocus();
   }
 
+
   void _clearText() {
+    // Cancel any pending debounce so the stale city never fires.
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+
     _controller.clear();
     setState(() {
       _suggestions = <String>[];
       _hasText = false;
     });
-    if (_focused) {
-      _loadLatestIfNeeded();
+
+    // Immediately tell parent field is empty → fetch all hotels.
+    widget.onQueryChangedDebounced?.call('');
+
+    // Requirement: after tapping the X, keyboard should remain/appear again.
+    // Request focus explicitly (clearing can sometimes cause the keyboard to dismiss).
+    if (!_focusNode.hasFocus) {
+      FocusScope.of(context).requestFocus(_focusNode);
     }
+
+    // Keep dropdown / state consistent.
   }
 
   @override
@@ -308,8 +298,8 @@ class _HotelSearchBarState extends State<HotelSearchBar> {
                 padding: const EdgeInsets.only(right: 10),
                 child: GestureDetector(
                   onTap: () {
-                    widget.onSearchIconTap?.call();
-                    _onSubmit();
+                    // Search icon does nothing on home page.
+                    _focusNode.unfocus();
                   },
                   child: Container(
                     width: 40,
@@ -327,9 +317,15 @@ class _HotelSearchBarState extends State<HotelSearchBar> {
           ),
         ),
 
-        // Dropdown - dynamic height based on content
-        if (shouldShowDropdown)
-          AnimatedSwitcher(
+        // Dropdown UI (latest searches) shown only when input is empty.
+        // Suggestions dropdown intentionally not shown.
+        if (widget.onGetLatest != null)
+          if (_hasText)
+            const SizedBox.shrink()
+          else
+            AnimatedSwitcher(
+
+
             duration: const Duration(milliseconds: 200),
             transitionBuilder: (Widget child, Animation<double> animation) {
               return SizeTransition(
@@ -421,8 +417,13 @@ class _HotelSearchBarState extends State<HotelSearchBar> {
                 final city = items[i];
                 return InkWell(
                   onTap: () {
-                    widget.onSearch(city);
+                    _controller.text = city;
+                    _controller.selection = TextSelection.fromPosition(
+                      TextPosition(offset: _controller.text.length),
+                    );
                     _focusNode.unfocus();
+                    // Autocomplete only — no hotel fetch.
+                    widget.onQueryChangedDebounced?.call(city);
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),

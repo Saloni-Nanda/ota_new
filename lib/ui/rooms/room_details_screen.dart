@@ -1787,12 +1787,14 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             children: [
               Icon(_getAmenityIcon(name), size: 14, color: AppColors.primary),
               const SizedBox(width: 7),
-              Text(
-                name,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textDark,
-                  fontWeight: FontWeight.w500,
+              Expanded(
+                child: Text(
+                  name,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textDark,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],

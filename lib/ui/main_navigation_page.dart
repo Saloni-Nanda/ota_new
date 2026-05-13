@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
+import 'package:royalcontinent/ui/booking/reservations_page.dart';
 import 'package:royalcontinent/ui/home/hotels_home_page.dart';
 import 'package:royalcontinent/ui/home/hotels_list_page.dart';
 import 'package:royalcontinent/ui/booking/my_bookings_page.dart';
@@ -20,7 +21,8 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
   static const List<Widget> _pages = <Widget>[
     HotelsHomePage(),
    // HotelsListPage(),
-    MyBookingsPage(),
+    // MyBookingsPage(),
+    ReservationsPage(),
     ProfilePage(),
   ];
 

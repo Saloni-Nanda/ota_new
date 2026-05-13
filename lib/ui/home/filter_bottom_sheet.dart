@@ -109,6 +109,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
 
   void _applyFilters() {
     widget.onApply(HotelFilters(
+      city: widget.initialFilters.city,
       searchQuery: _searchQuery,
       starRatings: _selectedRatings.map((r) => r.toDouble()).toList(),
       propertyTypes: _selectedPropertyTypes,

@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:royalcontinent/controllers/api_controller.dart';
+import 'package:royalcontinent/utils/app_snackbar.dart';
 
 class AuthController extends GetxController {
   static AuthController get to => Get.find();
@@ -15,10 +16,9 @@ class AuthController extends GetxController {
   final RxString userRole = 'Customer'.obs;
   final RxBool isLoading = false.obs;
   final RxString error = ''.obs;
+  final RxBool authInitialized = false.obs;
 
   final ApiController _apiController = Get.find<ApiController>();
-
-  final RxBool authInitialized = false.obs;
 
   @override
   void onInit() {
@@ -26,63 +26,38 @@ class AuthController extends GetxController {
     _loadAuthState();
   }
 
-
   Future<void> _loadAuthState() async {
-    final prefs = await SharedPreferences.getInstance();
+  final prefs = await SharedPreferences.getInstance();
 
+  accessToken.value = prefs.getString('accessToken') ?? '';
+  sessionCookie.value = prefs.getString('sessionCookie') ?? '';
+  // ...load other prefs...
+  isLoggedIn.value = accessToken.value.isNotEmpty || sessionCookie.value.isNotEmpty;
 
-    // Debug: print stored SharedPreferences keys/values to terminal.
-    // (Useful to confirm token/cookie-derived token and user fields.)
-    // Ignore in release builds.
-    // Using print() so it definitely exists in this controller.
-    // ignore: avoid_print
-    print('--- SharedPreferences Auth State ---');
-    for (final key in prefs.getKeys()) {
-      // ignore: avoid_print
-      print('$key = ${prefs.getString(key) ?? prefs.getBool(key) ?? prefs.getInt(key) ?? prefs.getDouble(key)}');
-    }
-    // ignore: avoid_print
-    print('--- End SharedPreferences Dump ---');
-
-
-    accessToken.value = prefs.getString('accessToken') ?? '';
-    sessionCookie.value = prefs.getString('sessionCookie') ?? '';
-    firstName.value = prefs.getString('firstName') ?? '';
-    lastName.value = prefs.getString('lastName') ?? '';
-    email.value = prefs.getString('email') ?? '';
-    mobilePhone.value = prefs.getString('mobilePhone') ?? '';
-    userRole.value = prefs.getString('userRole') ?? 'Customer';
-    isLoggedIn.value = accessToken.value.isNotEmpty || sessionCookie.value.isNotEmpty;
-
-    if (isLoggedIn.value) {
-      final ok = await refreshCurrentUser();
-      if (!ok) {
-        // Token/session exists but API says access denied/invalid.
-        await logout();
-      }
-    }
-
-    authInitialized.value = true;
+  if (isLoggedIn.value) {
+    // Token exists — validate in background, THEN set initialized
+    final ok = await refreshCurrentUser();
+    if (!ok) await logout(showExpiredMessage: true);
+    authInitialized.value = true; // ← only delayed for logged-in users
+  } else {
+    authInitialized.value = true; // ← instant for logged-out users
   }
-
+}
 
   Future<bool> refreshCurrentUser() async {
     try {
       final result = await _apiController.fetchUserDetails();
       if (result['success'] == true && result['data'] is Map) {
         final prefs = await SharedPreferences.getInstance();
-        await _saveUserDetails(Map<String, dynamic>.from(result['data']), prefs);
+        await _saveUserDetails(
+            Map<String, dynamic>.from(result['data']), prefs);
         return true;
       }
-
-      // Backend returned success=false or unexpected payload.
       return false;
     } catch (_) {
       return false;
     }
   }
-
-
 
   Future<bool> register({
     required String firstName,
@@ -112,7 +87,7 @@ class AuthController extends GetxController {
         return false;
       }
     } catch (e) {
-      error.value = 'Error: $e';
+      error.value = 'An unexpected error occurred. Please try again.';
       return false;
     } finally {
       isLoading.value = false;
@@ -130,15 +105,12 @@ class AuthController extends GetxController {
 
   String get greetingName {
     if (firstName.value.isNotEmpty) return firstName.value;
-    if (email.value.isNotEmpty) {
-      return email.value.split('@').first;
-    }
+    if (email.value.isNotEmpty) return email.value.split('@').first;
     return 'Guest';
   }
 
-  String get displayRole {
-    return userRole.value.isNotEmpty ? userRole.value : 'Customer';
-  }
+  String get displayRole =>
+      userRole.value.isNotEmpty ? userRole.value : 'Customer';
 
   Future<bool> login({
     required String email,
@@ -155,18 +127,11 @@ class AuthController extends GetxController {
 
       if (result['success'] == true) {
         final dataDynamic = result['data'];
-
-        // Backend sometimes returns success without a `data` object.
-        // Avoid hard-casting null -> Map and crashing.
-        // For cookie-based login flows, `data` can be absent; in that case
-        // we proceed to home page and fetch user details from `/ota/users`.
         Map<String, dynamic> data = {};
         if (dataDynamic is Map) {
           data = Map<String, dynamic>.from(dataDynamic as Map);
         }
 
-
-        // Prefer token from response, but support cookie-based auth if token is not present.
         String token = (data['accessToken'] as String?) ??
             (data['token'] as String?) ??
             ((data['user'] is Map)
@@ -178,17 +143,13 @@ class AuthController extends GetxController {
             '';
 
         final prefs = await SharedPreferences.getInstance();
-
-        // If cookie-based auth is used, backend may not return an accessToken.
-        // We still mark the user as logged in and attempt to fetch user details.
         isLoggedIn.value = true;
 
-        // Backend may use cookie-based sessions; the response may not provide a
-        // real token string, so we also try to persist the raw token fields.
         await prefs.setString('accessToken', token);
         accessToken.value = token;
 
-        if (result['cookie'] is String && (result['cookie'] as String).isNotEmpty) {
+        if (result['cookie'] is String &&
+            (result['cookie'] as String).isNotEmpty) {
           final cookieValue = result['cookie'] as String;
           await prefs.setString('sessionCookie', cookieValue);
           sessionCookie.value = cookieValue;
@@ -203,12 +164,6 @@ class AuthController extends GetxController {
           }
         }
 
-        // Debug
-        // ignore: avoid_print
-        print('Login stored accessToken token="${token}" sessionCookie="${sessionCookie.value}"');
-
-        // Always fetch user data from `/ota/users` after login
-        // (works for both token and cookie-based auth).
         final userResult = await _apiController.fetchUserDetails();
         if (userResult['success'] == true) {
           final userDataDynamic = userResult['data'];
@@ -218,21 +173,21 @@ class AuthController extends GetxController {
           }
         }
 
-
         return true;
       } else {
         error.value = result['message'] ?? 'Login failed';
         return false;
       }
     } catch (e) {
-      error.value = 'Error: $e';
+      error.value = 'An unexpected error occurred. Please try again.';
       return false;
     } finally {
       isLoading.value = false;
     }
   }
 
-  Future<void> _saveUserDetails(Map<String, dynamic> data, SharedPreferences prefs) async {
+  Future<void> _saveUserDetails(
+      Map<String, dynamic> data, SharedPreferences prefs) async {
     final userData = _extractUserData(data);
     firstName.value = userData['firstName'] ?? '';
     lastName.value = userData['lastName'] ?? '';
@@ -256,18 +211,12 @@ class AuthController extends GetxController {
       if (keyValue.length < 2) continue;
       final name = keyValue.first.trim();
       final value = keyValue.sublist(1).join('=').trim();
-      if (name == 'revvChillOtaAccess' && value.isNotEmpty) {
-        return value;
-      }
+      if (name == 'revvChillOtaAccess' && value.isNotEmpty) return value;
     }
-
     if (parts.isNotEmpty) {
       final firstPair = parts.first.trim().split('=');
-      if (firstPair.length >= 2) {
-        return firstPair.sublist(1).join('=').trim();
-      }
+      if (firstPair.length >= 2) return firstPair.sublist(1).join('=').trim();
     }
-
     return '';
   }
 
@@ -278,17 +227,20 @@ class AuthController extends GetxController {
     } else if (payload.containsKey('customer') && payload['customer'] is Map) {
       payload = Map<String, dynamic>.from(payload['customer'] as Map);
     }
-
     return {
       'firstName': payload['firstName']?.toString() ?? '',
       'lastName': payload['lastName']?.toString() ?? '',
       'email': payload['email']?.toString() ?? '',
-      'mobilePhone': payload['mobilePhone']?.toString() ?? payload['phone']?.toString() ?? '',
-      'userRole': payload['role']?.toString() ?? payload['userRole']?.toString() ?? 'Customer',
+      'mobilePhone': payload['mobilePhone']?.toString() ??
+          payload['phone']?.toString() ??
+          '',
+      'userRole': payload['role']?.toString() ??
+          payload['userRole']?.toString() ??
+          'Customer',
     };
   }
 
-  Future<void> logout() async {
+  Future<void> logout({bool showExpiredMessage = false}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('accessToken');
     await prefs.remove('sessionCookie');
@@ -305,5 +257,12 @@ class AuthController extends GetxController {
     mobilePhone.value = '';
     userRole.value = 'Customer';
     isLoggedIn.value = false;
+
+    if (showExpiredMessage) {
+      AppSnackbar.warning(
+        'Your session has expired. Please sign in again.',
+        actionLabel: 'OK',
+      );
+    }
   }
 }

@@ -774,23 +774,37 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:royalcontinent/controllers/auth_controller.dart';
-import '../services/hive_service.dart';
-
 class ApiController extends GetxController {
-  final HiveService hiveService = Get.find<HiveService>();
+
 
   /// Location autocomplete (cities)
   ///
   /// Endpoint example returns:
-  /// { status: success, data: { properties: [ { address: { city: ... } } ] } }
-  Future<List<String>> autocompleteCities(String cityQuery) async {
+  /// Autocomplete cities — accepts the same filters as fetchBatchHotels so
+  /// results are scoped to whatever the user has already filtered by.
+  Future<List<String>> autocompleteCities(
+    String cityQuery, {
+    String? country,
+    List<double>? starRating,
+    List<String>? amenities,
+    List<String>? propertyType,
+    List<String>? propertyCategory,
+  }) async {
     try {
       final query = cityQuery.trim();
       if (query.isEmpty) return const [];
 
+      final queryParams = <String, String>{'city': query};
+
+      if (country != null && country.isNotEmpty) queryParams['country'] = country;
+      if (starRating != null && starRating.isNotEmpty) queryParams['starRating'] = starRating.join(',');
+      if (amenities != null && amenities.isNotEmpty) queryParams['amenities'] = amenities.join(',');
+      if (propertyType != null && propertyType.isNotEmpty) queryParams['propertyType'] = propertyType.join(',');
+      if (propertyCategory != null && propertyCategory.isNotEmpty) queryParams['propertyCategory'] = propertyCategory.join(',');
+
       final uri = Uri.parse(
         'https://bookings-revchilltech.trip-swift.ai/api/v1/ota/properties/autocomplete/locations',
-      ).replace(queryParameters: {'city': query});
+      ).replace(queryParameters: queryParams);
 
       final response = await http
           .get(uri, headers: {'Content-Type': 'application/json'})
@@ -1001,12 +1015,7 @@ class ApiController extends GetxController {
 
       if ((response.statusCode == 200 || response.statusCode == 201) &&
           decoded['success'] == true) {
-        try {
-          await hiveService.saveBooking(decoded);
-          return {'success': true, 'data': decoded['data']};
-        } catch (hiveError) {
-          return {'success': true, 'data': decoded['data']};
-        }
+        return {'success': true, 'data': decoded['data']};
       }
 
       return {
@@ -1192,6 +1201,30 @@ class ApiController extends GetxController {
     }
   }
 
+  Future<Map<String, dynamic>> fetchReservations() async {
+    try {
+      final url = _buildUrl('/ota/reservations');
+      final response = await http
+          .get(Uri.parse(url), headers: _getAuthHeaders())
+          .timeout(const Duration(seconds: 15));
+
+      final decoded = json.decode(response.body);
+
+      if (response.statusCode == 200 && decoded['success'] == true) {
+        return {'success': true, 'data': decoded['data'] ?? []};
+      }
+
+      return {
+        'success': false,
+        'error': decoded['message'] ?? 'Failed to fetch reservations',
+      };
+    } catch (e) {
+      return {'success': false, 'error': 'Error: $e'};
+    }
+  }
+
+  // ----------------------------------------------------------
+
   Future<Map<String, dynamic>> fetchBookingDetails({
     required String bookingCode,
     required String propertyCode,
@@ -1224,7 +1257,7 @@ class ApiController extends GetxController {
     required Map<String, dynamic> payload,
   }) async {
     try {
-      final url = _buildUrl('/pms/front-office/reservations/update/$bookingCode');
+      final url = _buildUrl('/reservations/update/$bookingCode');
       
       final response = await http
           .patch(
@@ -1314,7 +1347,7 @@ class ApiController extends GetxController {
     required Map<String, dynamic> payload,
   }) async {
     try {
-      final url = _buildUrl('/pms/front-office/reservations/cancel/$reservationId');
+      final url = _buildUrl('/reservations/cancel/$reservationId');
       
       final response = await http
           .put(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/ui/booking/my_bookings_page.dart';
+import 'package:royalcontinent/ui/booking/reservations_page.dart';
 import 'package:royalcontinent/ui/notifications/notifications.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
@@ -38,7 +39,7 @@ class ProfilePage extends StatelessWidget {
                     icon: Icons.confirmation_number_outlined,
                     title: 'My Bookings',
                     subtitle: 'View & manage reservations',
-                    onTap: () => Get.to(() => const MyBookingsPage()),
+                    onTap: () => Get.to(() => const ReservationsPage()),
                   ),
                   _buildMenuItem(
                     icon: Icons.notifications_outlined,

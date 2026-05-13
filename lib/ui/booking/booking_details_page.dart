@@ -11,8 +11,14 @@ import 'package:intl/intl.dart';
 class BookingDetailsPage extends StatefulWidget {
   final String? bookingCode;
   final String? propertyCode;
+  final Map<String, dynamic>? reservationData;
 
-  const BookingDetailsPage({super.key, this.bookingCode, this.propertyCode});
+  const BookingDetailsPage({
+    super.key,
+    this.bookingCode,
+    this.propertyCode,
+    this.reservationData,
+  });
 
   @override
   State<BookingDetailsPage> createState() => _BookingDetailsPageState();
@@ -35,7 +41,6 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
   Map<String, dynamic> _config = {};
   Color _primaryColor = AppColors.primary;
 
-  // No-op: kept for symmetry but nothing async needed here
   Future<void> _loadNavForDetails() async {}
 
   @override
@@ -52,13 +57,25 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
-    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
+    _fadeAnim =
+        CurvedAnimation(parent: _animController, curve: Curves.easeOut);
     _slideAnim = Tween<Offset>(
       begin: const Offset(0, 0.06),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _animController, curve: Curves.easeOut));
+    ).animate(
+        CurvedAnimation(parent: _animController, curve: Curves.easeOut));
 
     _loadNavForDetails();
+
+    // ── If full reservation data is passed from the list, use it directly ──
+    if (widget.reservationData != null) {
+      _bookingData = _mapReservationToBooking(widget.reservationData!);
+      _hasSearched = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _animController.forward();
+      });
+      return;
+    }
 
     final code = widget.bookingCode ?? '';
     final prop = widget.propertyCode ?? '';
@@ -77,6 +94,84 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
     _animController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  // ── Map the flat reservations-list response to the shape _buildDetails expects ──
+  Map<String, dynamic> _mapReservationToBooking(Map<String, dynamic> r) {
+    final pricing = r['PricingBrakeDown'] as Map<String, dynamic>? ?? {};
+    final dailyList = pricing['DailyPriceBrakeDown'] as List? ?? [];
+    final taxList = pricing['taxBrakeDown'] as List? ?? [];
+    final promoList = pricing['promotionBrakeDown'] as List? ?? [];
+    final addonList = pricing['AddonBrakeDowns'] as List? ?? [];
+
+    // Map DailyPriceBrakeDown → dailyBreakdown shape used by _buildDayCharge
+    final dailyBreakdown = dailyList.map((d) {
+      return <String, dynamic>{
+        'date': d['date'] != null
+            ? DateFormat('MMM dd, yyyy')
+                .format(DateTime.parse(d['date']).toLocal())
+            : '',
+        'baseRate': d['baseChargesAmount'],
+        'additionalChargesAmount': d['additionalChargesAmount'],
+        'totalAmount': d['totalAmount'],
+        'currencyCode': d['currencyCode'],
+      };
+    }).toList();
+
+    // Map add-ons
+    final addOns = addonList.map((a) => <String, dynamic>{
+          'name': a['name'] ?? 'Add-on',
+          'date': a['date'],
+          'quantity': a['quantity'] ?? 1,
+          'unitPrice': a['unitPrice'] ?? 0,
+          'currencyCode':
+              a['currencyCode'] ?? pricing['currencyCode'] ?? 'AED',
+        }).toList();
+
+    // Build guests list from reservationGuests
+    final reservationGuests = r['reservationGuests'] as List? ?? [];
+    final guests = reservationGuests
+        .map((g) => <String, dynamic>{
+              'firstName': g['firstName'],
+              'lastName': g['lastName'],
+              'dateOfBirth': g['dateOfBirth'],
+            })
+        .toList();
+
+    return {
+      'bookingCode': r['bookingCode'],
+      'bookingStatus': r['bookingStatus'],
+      'bookedAt': r['bookedAt'],
+      'hotelName': r['hotelName'],
+      'roomName': r['roomName'],
+      'roomTypeCode': r['roomTypeCode'],
+      'ratePlanCode': r['ratePlanCode'],
+      'propertyCode': r['propertyCode'],
+      // prefer actual checkIn/Out dates, fallback to reservation dates
+      'checkInDate': r['checkInDate'] ?? r['reservationStartDate'],
+      'checkOutDate': r['checkOutDate'] ?? r['reservationEndDate'],
+      'paymentMethod': r['paymentMethod'],
+      'paidAmount': r['paidAmount'] ?? 0,
+      'extraAmountToPay': r['extraAmountToPay'] ?? 0,
+      'refundAmount': r['refundAmount'] ?? 0,
+      'currencyCode': r['currencyCode'],
+      'primaryGuest': r['primaryGuest'],
+      'guests': guests,
+      'addOns': addOns,
+      'finalPrice': {
+        'totalAmount': pricing['totalAmount'] ?? r['amount'] ?? 0,
+        'amountBeforeTax': pricing['amountBeforeTax'] ?? 0,
+        'taxedAmount': pricing['taxedAmount'] ?? 0,
+        'totalAddonAmount': pricing['totalAddonAmount'] ?? 0,
+        'totalPromotionAmount': pricing['totalPromotionAmount'] ?? 0,
+        'currencyCode': pricing['currencyCode'] ?? r['currencyCode'] ?? 'AED',
+        'numberOfNights':
+            dailyList.isNotEmpty ? dailyList.length : 1,
+        'dailyBreakdown': dailyBreakdown,
+        'taxBrakeDown': taxList,
+        'promotionBrakeDown': promoList,
+      },
+    };
   }
 
   Future<void> _loadBookingDetails({
@@ -115,7 +210,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
         _animController.forward();
       } else {
         setState(() {
-          _errorMessage = result['error'] ?? 'No booking found for this code.';
+          _errorMessage =
+              result['error'] ?? 'No booking found for this code.';
           _isLoading = false;
         });
         _animController.forward();
@@ -131,16 +227,16 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
   }
 
   String _formatDate(String? d) {
-    if (d == null) return '—';
+    if (d == null || d.isEmpty) return '—';
     try {
-      return DateFormat('MMM dd, yyyy').format(DateTime.parse(d));
+      return DateFormat('MMM dd, yyyy').format(DateTime.parse(d).toLocal());
     } catch (_) {
       return d;
     }
   }
 
   String _formatDateTime(String? d) {
-    if (d == null) return '—';
+    if (d == null || d.isEmpty) return '—';
     try {
       return DateFormat('MMM dd, yyyy  •  hh:mm a')
           .format(DateTime.parse(d).toLocal());
@@ -191,6 +287,14 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
     return true;
   }
 
+  String get _effectivePropertyCode =>
+      widget.propertyCode ??
+      _bookingData?['propertyCode']?.toString() ??
+      '';
+
+  String get _effectiveBookingCode =>
+      widget.bookingCode ?? _searchController.text.trim();
+
   // ─── BUILD ─────────────────────────────────────────────────────────────────
 
   @override
@@ -199,7 +303,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
       backgroundColor: const Color(0xFFF4F6FA),
       appBar: _buildAppBar(),
       body: !_hasSearched ? _buildSearchState() : _buildResultState(),
-      bottomNavigationBar: _hasSearched ? _buildBottomActionBar() : null,
+      bottomNavigationBar:
+          _hasSearched ? _buildBottomActionBar() : null,
     );
   }
 
@@ -208,7 +313,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
       elevation: 0,
       backgroundColor: AppColors.primary,
       leading: IconButton(
-        onPressed: () => Get.offNamed(AppRoutes.home),
+        onPressed: () => Get.back(),
         icon: const Icon(
           Icons.arrow_back_ios_new_rounded,
           color: Colors.white,
@@ -216,7 +321,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
         ),
       ),
       title: const Text(
-        'Booking Details',
+        'Reservation Details',
         style: TextStyle(
           color: Colors.white,
           fontSize: 18,
@@ -228,10 +333,11 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
         if (_hasSearched && _bookingData != null)
           IconButton(
             onPressed: () => _loadBookingDetails(),
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+            icon:
+                const Icon(Icons.refresh_rounded, color: Colors.white),
             tooltip: 'Refresh',
           ),
-        if (_hasSearched)
+        if (_hasSearched && widget.reservationData == null)
           IconButton(
             onPressed: () {
               setState(() {
@@ -248,7 +354,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
-        child: Container(height: 1, color: Colors.white.withOpacity(0.15)),
+        child:
+            Container(height: 1, color: Colors.white.withOpacity(0.15)),
       ),
     );
   }
@@ -271,7 +378,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
       ),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
               Expanded(
@@ -279,12 +387,15 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   onPressed: () {
                     Get.to(
                       ModifyBookingPage(),
-                      arguments: {'bookingData': _bookingData},
+                      arguments: {
+                        'bookingData': _bookingData,
+                        'propertyCode': _effectivePropertyCode,
+                      },
                     )?.then((result) {
-                      if (result != null && result['success'] == true) {
-                        final code =
-                            widget.bookingCode ?? _searchController.text.trim();
-                        final prop = widget.propertyCode ?? '';
+                      if (result != null &&
+                          result['success'] == true) {
+                        final code = _effectiveBookingCode;
+                        final prop = _effectivePropertyCode;
                         if (code.isNotEmpty && prop.isNotEmpty) {
                           _loadBookingDetails(
                             bookingCode: code,
@@ -296,12 +407,14 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   },
                   icon: const Icon(Icons.edit_rounded, size: 18),
                   label: const Text(
-                    'Modify Booking',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                    'Modify',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.primary,
-                    side: BorderSide(color: AppColors.primary, width: 1.5),
+                    side:
+                        BorderSide(color: AppColors.primary, width: 1.5),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -315,8 +428,9 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   onPressed: _showCancelBookingDialog,
                   icon: const Icon(Icons.cancel_rounded, size: 18),
                   label: const Text(
-                    'Cancel Booking',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                    'Cancel',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFC62828),
@@ -339,7 +453,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
   void _showCancelBookingDialog() {
     Get.dialog(
       AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Icon(Icons.warning_amber_rounded,
@@ -365,13 +480,18 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
             onPressed: () {
               Get.back();
               Get.to(
-                CancelBookingPage(),
-                arguments: {'bookingData': _bookingData},
+                  CancelBookingPage(),
+                arguments: {
+                  // Pass the original reservationData when available so cancellation can reliably extract reservation id.
+                  'bookingData': widget.reservationData != null
+                      ? widget.reservationData
+                      : _bookingData,
+                  'propertyCode': _effectivePropertyCode,
+                },
               )?.then((result) {
                 if (result != null && result['success'] == true) {
-                  final code =
-                      widget.bookingCode ?? _searchController.text.trim();
-                  final prop = widget.propertyCode ?? '';
+                  final code = _effectiveBookingCode;
+                  final prop = _effectivePropertyCode;
                   if (code.isNotEmpty && prop.isNotEmpty) {
                     _loadBookingDetails(
                         bookingCode: code, propertyCode: prop);
@@ -399,7 +519,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
       opacity: _fadeAnim,
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -456,7 +577,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                     letterSpacing: 1,
                   ),
                   decoration: InputDecoration(
-                    hintText: 'e.g.  SR-2024-00123',
+                    hintText: 'e.g.  BOOK-ZJ6X4U7D9',
                     hintStyle: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
@@ -530,7 +651,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
             CircularProgressIndicator(color: AppColors.primary),
             const SizedBox(height: 16),
             Text(
-              'Loading booking details…',
+              'Loading reservation details…',
               style: TextStyle(color: Colors.grey[600], fontSize: 14),
             ),
           ],
@@ -574,7 +695,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                style:
+                    TextStyle(fontSize: 14, color: Colors.grey[600]),
               ),
               const SizedBox(height: 28),
               ElevatedButton.icon(
@@ -601,13 +723,18 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
 
   Widget _buildDetails() {
     final booking = _bookingData!;
-    final finalPrice = booking['finalPrice'] as Map<String, dynamic>? ?? {};
-    final primaryGuest = booking['primaryGuest'] as Map<String, dynamic>?;
+    final finalPrice =
+        booking['finalPrice'] as Map<String, dynamic>? ?? {};
+    final primaryGuest =
+        booking['primaryGuest'] as Map<String, dynamic>?;
     final guests = booking['guests'] as List? ?? [];
     final addOns = booking['addOns'] as List? ?? [];
-    final dailyBreakdown = finalPrice['dailyBreakdown'] as List? ?? [];
-    final taxBreakdown = finalPrice['taxBrakeDown'] as List? ?? [];
-    final promoBreakdown = finalPrice['promotionBrakeDown'] as List? ?? [];
+    final dailyBreakdown =
+        finalPrice['dailyBreakdown'] as List? ?? [];
+    final taxBreakdown =
+        finalPrice['taxBrakeDown'] as List? ?? [];
+    final promoBreakdown =
+        finalPrice['promotionBrakeDown'] as List? ?? [];
 
     return FadeTransition(
       opacity: _fadeAnim,
@@ -627,12 +754,14 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   children: [
                     _infoTile('Hotel', booking['hotelName'] ?? '—',
                         icon: Icons.business_rounded),
-                    _infoTile('Room Type', booking['roomTypeCode'] ?? '—',
-                        icon: Icons.bed_rounded),
-                    _infoTile('Rate Plan', booking['ratePlanCode'] ?? '—',
-                        icon: Icons.local_offer_rounded),
                     _infoTile(
-                        'Property Code', booking['propertyCode'] ?? '—',
+                        'Room Type', booking['roomTypeCode'] ?? '—',
+                        icon: Icons.bed_rounded),
+                    _infoTile(
+                        'Rate Plan', booking['ratePlanCode'] ?? '—',
+                        icon: Icons.local_offer_rounded),
+                    _infoTile('Property Code',
+                        booking['propertyCode'] ?? '—',
                         icon: Icons.pin_drop_rounded, isLast: true),
                   ],
                 ),
@@ -647,11 +776,17 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        _statChip(Icons.nights_stay_rounded,
-                            '${finalPrice['numberOfNights'] ?? 1}', 'Night(s)'),
+                        _statChip(
+                          Icons.nights_stay_rounded,
+                          '${finalPrice['numberOfNights'] ?? 1}',
+                          'Night(s)',
+                        ),
                         const SizedBox(width: 12),
-                        _statChip(Icons.people_rounded,
-                            '${guests.length}', 'Guest(s)'),
+                        _statChip(
+                          Icons.people_rounded,
+                          '${guests.length > 0 ? guests.length : 1}',
+                          'Guest(s)',
+                        ),
                       ],
                     ),
                   ],
@@ -677,10 +812,14 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
               _buildCard(
                 icon: Icons.receipt_long_rounded,
                 title: 'Price Breakdown',
-                child: _buildPriceSection(
-                    finalPrice, booking, dailyBreakdown, taxBreakdown,
-                    promoBreakdown),
+                child: _buildPriceSection(finalPrice, booking,
+                    dailyBreakdown, taxBreakdown, promoBreakdown),
               ),
+              // _buildCard(
+              //   icon: Icons.info_outline_rounded,
+              //   title: 'Booking Info',
+              //   child: _buildBookingInfo(booking),
+              // ),
               if (_showActionButtons) const SizedBox(height: 8),
             ],
           ),
@@ -729,7 +868,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: color.withOpacity(0.18),
                   borderRadius: BorderRadius.circular(20),
@@ -740,7 +880,10 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                     Icon(_statusIcon(status), size: 13, color: color),
                     const SizedBox(width: 5),
                     Text(
-                      status?.toUpperCase().replaceAll('_', ' ') ?? 'UNKNOWN',
+                      status
+                              ?.toUpperCase()
+                              .replaceAll('_', ' ') ??
+                          'UNKNOWN',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -762,7 +905,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
               Text(
                 'Booked on ${_formatDateTime(booking['bookedAt'])}',
                 style: TextStyle(
-                    fontSize: 12, color: Colors.white.withOpacity(0.75)),
+                    fontSize: 12,
+                    color: Colors.white.withOpacity(0.75)),
               ),
             ],
           ),
@@ -776,7 +920,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                 Text(
                   booking['hotelName'],
                   style: TextStyle(
-                      fontSize: 12, color: Colors.white.withOpacity(0.75)),
+                      fontSize: 12,
+                      color: Colors.white.withOpacity(0.75)),
                 ),
               ],
             ),
@@ -825,8 +970,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           Column(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                     color: AppColors.primary,
                     borderRadius: BorderRadius.circular(20)),
@@ -874,7 +1019,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
   Widget _statChip(IconData icon, String value, String label) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        padding:
+            const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
         decoration: BoxDecoration(
           color: AppColors.primary.withOpacity(0.06),
           borderRadius: BorderRadius.circular(12),
@@ -892,7 +1038,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                         fontWeight: FontWeight.w800,
                         color: AppColors.primary)),
                 Text(label,
-                    style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+                    style: TextStyle(
+                        fontSize: 11, color: Colors.grey[600])),
               ],
             ),
           ],
@@ -903,7 +1050,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
 
   // ── Guests ─────────────────────────────────────────────────────────────────
 
-  Widget _buildGuestSection(Map<String, dynamic>? primary, List guests) {
+  Widget _buildGuestSection(
+      Map<String, dynamic>? primary, List guests) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -920,7 +1068,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   radius: 22,
                   backgroundColor: AppColors.primary.withOpacity(0.12),
                   child: Text(
-                    '${primary['firstName']?[0] ?? ''}${primary['lastName']?[0] ?? ''}'
+                    '${primary['firstName']?.toString().isNotEmpty == true ? primary['firstName'].toString()[0] : ''}${primary['lastName']?.toString().isNotEmpty == true ? primary['lastName'].toString()[0] : ''}'
                         .toUpperCase(),
                     style: TextStyle(
                         color: AppColors.primary,
@@ -937,22 +1085,25 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                         '${primary['firstName'] ?? ''} ${primary['lastName'] ?? ''}'
                             .trim(),
                         style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w700),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700),
                       ),
                       if (primary['email'] != null)
                         Text(primary['email'],
                             style: TextStyle(
-                                fontSize: 12, color: Colors.grey[600])),
+                                fontSize: 12,
+                                color: Colors.grey[600])),
                       if (primary['phoneNumber'] != null)
                         Text(primary['phoneNumber'],
                             style: TextStyle(
-                                fontSize: 12, color: Colors.grey[600])),
+                                fontSize: 12,
+                                color: Colors.grey[600])),
                     ],
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                       color: AppColors.primary,
                       borderRadius: BorderRadius.circular(8)),
@@ -979,11 +1130,12 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           const SizedBox(height: 8),
           ...guests.map((g) {
             final name =
-                '${g['firstName'] ?? ''} ${g['lastName'] ?? ''}'.trim();
+                '${g['firstName'] ?? ''} ${g['lastName'] ?? ''}'
+                    .trim();
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.grey[50],
                 borderRadius: BorderRadius.circular(10),
@@ -996,11 +1148,14 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(name.isNotEmpty ? name : 'Guest',
-                          style: const TextStyle(fontSize: 14))),
-                  if (g['dateOfBirth'] != null)
+                          style:
+                              const TextStyle(fontSize: 14))),
+                  if (g['dateOfBirth'] != null &&
+                      g['dateOfBirth'].toString().isNotEmpty)
                     Text(_formatDate(g['dateOfBirth']),
-                        style:
-                            TextStyle(fontSize: 12, color: Colors.grey[500])),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[500])),
                 ],
               ),
             );
@@ -1042,10 +1197,11 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   children: [
                     Text(addon['name'] ?? 'Add-on',
                         style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w600)),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
                     Text(_formatDate(addon['date']),
-                        style:
-                            TextStyle(fontSize: 12, color: Colors.grey[500])),
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.grey[500])),
                   ],
                 ),
               ),
@@ -1053,10 +1209,10 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text('×${addon['quantity']}',
-                      style:
-                          TextStyle(fontSize: 12, color: Colors.grey[500])),
+                      style: TextStyle(
+                          fontSize: 12, color: Colors.grey[500])),
                   Text(
-                    '${addon['currencyCode'] ?? 'USD'} ${addon['unitPrice']}',
+                    '${addon['currencyCode'] ?? 'AED'} ${addon['unitPrice']}',
                     style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -1068,6 +1224,28 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           ),
         );
       }).toList(),
+    );
+  }
+
+  // ── Booking Info ───────────────────────────────────────────────────────────
+
+  Widget _buildBookingInfo(Map<String, dynamic> booking) {
+    final source = booking['bookingSource']?.toString() ?? '—';
+    final platform = booking['platforms']?.toString() ?? '—';
+    final device = booking['deviceTypes']?.toString() ?? '—';
+    final country = booking['countryCode']?.toString() ?? '—';
+
+    return Column(
+      children: [
+        _infoTile('Booking Source', source.toUpperCase(),
+            icon: Icons.source_rounded),
+        _infoTile('Platform', platform.toUpperCase(),
+            icon: Icons.devices_rounded),
+        _infoTile('Device', device.toUpperCase(),
+            icon: Icons.phone_android_rounded),
+        _infoTile('Country', country.toUpperCase(),
+            icon: Icons.flag_rounded, isLast: true),
+      ],
     );
   }
 
@@ -1093,8 +1271,10 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           _sectionLabel('Taxes & Fees'),
           const SizedBox(height: 8),
           ...taxBreakdown.map(
-            (t) => _priceRow(t['name'] ?? 'Tax',
-                '${t['currencyCode'] ?? 'USD'} ${(t['taxedAmount'] ?? 0.0).toStringAsFixed(2)}'),
+            (t) => _priceRow(
+              t['name'] ?? 'Tax',
+              '${t['currencyCode'] ?? 'AED'} ${(t['taxedAmount'] ?? 0.0).toStringAsFixed(2)}',
+            ),
           ),
           const SizedBox(height: 8),
         ],
@@ -1104,8 +1284,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           ...promoBreakdown.map(
             (p) => Container(
               margin: const EdgeInsets.only(bottom: 8),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.green.shade50,
                 borderRadius: BorderRadius.circular(10),
@@ -1119,9 +1299,10 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   Expanded(
                       child: Text(p['name'] ?? 'Promotion',
                           style: TextStyle(
-                              fontSize: 13, color: Colors.green[800]))),
+                              fontSize: 13,
+                              color: Colors.green[800]))),
                   Text(
-                    '-${p['currencyCode'] ?? 'USD'} ${(p['discountAmount'] ?? 0.0).toStringAsFixed(2)}',
+                    '-${p['currencyCode'] ?? 'AED'} ${(p['discountAmount'] ?? 0.0).toStringAsFixed(2)}',
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -1142,36 +1323,45 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           ),
           child: Column(
             children: [
-              _priceRow('Subtotal',
-                  '${finalPrice['currencyCode'] ?? 'USD'} ${(finalPrice['amountBeforeTax'] ?? 0).toStringAsFixed(2)}'),
+              _priceRow(
+                'Subtotal',
+                '${finalPrice['currencyCode'] ?? 'AED'} ${_amt(finalPrice['amountBeforeTax'])}',
+              ),
               const SizedBox(height: 6),
-              _priceRow('Taxes & Fees',
-                  '${finalPrice['currencyCode'] ?? 'USD'} ${(finalPrice['taxedAmount'] ?? 0).toStringAsFixed(2)}'),
+              _priceRow(
+                'Taxes & Fees',
+                '${finalPrice['currencyCode'] ?? 'AED'} ${_amt(finalPrice['taxedAmount'])}',
+              ),
               if ((finalPrice['totalAddonAmount'] ?? 0) > 0) ...[
                 const SizedBox(height: 6),
-                _priceRow('Add-ons',
-                    '${finalPrice['currencyCode'] ?? 'USD'} ${(finalPrice['totalAddonAmount'] ?? 0).toStringAsFixed(2)}'),
+                _priceRow(
+                  'Add-ons',
+                  '${finalPrice['currencyCode'] ?? 'AED'} ${_amt(finalPrice['totalAddonAmount'])}',
+                ),
               ],
               if ((finalPrice['totalPromotionAmount'] ?? 0) > 0) ...[
                 const SizedBox(height: 6),
                 _priceRow(
                   'Discount',
-                  '-${finalPrice['currencyCode'] ?? 'USD'} ${(finalPrice['totalPromotionAmount'] ?? 0).toStringAsFixed(2)}',
+                  '-${finalPrice['currencyCode'] ?? 'AED'} ${_amt(finalPrice['totalPromotionAmount'])}',
                   valueColor: Colors.green[700],
                 ),
               ],
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Divider(thickness: 1.5, color: Colors.grey[300]),
+                child:
+                    Divider(thickness: 1.5, color: Colors.grey[300]),
               ),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment:
+                    MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Total Amount',
                       style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w800)),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800)),
                   Text(
-                    '${finalPrice['currencyCode'] ?? 'USD'} ${(finalPrice['totalAmount'] ?? 0).toStringAsFixed(2)}',
+                    '${finalPrice['currencyCode'] ?? 'AED'} ${_amt(finalPrice['totalAmount'])}',
                     style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -1192,21 +1382,22 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           child: Column(
             children: [
               _infoTile(
-                  'Payment Method',
-                  booking['paymentMethod']
-                          ?.replaceAll('_', ' ')
-                          .toUpperCase() ??
-                      'N/A',
-                  icon: Icons.credit_card_rounded),
+                'Payment Method',
+                (booking['paymentMethod'] ?? 'N/A')
+                    .toString()
+                    .replaceAll('_', ' ')
+                    .toUpperCase(),
+                icon: Icons.credit_card_rounded,
+              ),
               _infoTile(
                 'Paid Amount',
-                '${booking['currencyCode'] ?? 'USD'} ${(booking['paidAmount'] ?? 0).toStringAsFixed(2)}',
+                '${booking['currencyCode'] ?? 'AED'} ${_amt(booking['paidAmount'])}',
                 icon: Icons.check_circle_outline_rounded,
                 valueColor: Colors.green[700],
               ),
               _infoTile(
                 'Extra to Pay',
-                '${booking['currencyCode'] ?? 'USD'} ${(booking['extraAmountToPay'] ?? 0).toStringAsFixed(2)}',
+                '${booking['currencyCode'] ?? 'AED'} ${_amt(booking['extraAmountToPay'])}',
                 icon: Icons.pending_outlined,
                 valueColor: (booking['extraAmountToPay'] ?? 0) > 0
                     ? Colors.orange[700]
@@ -1216,7 +1407,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
               if ((booking['refundAmount'] ?? 0) > 0)
                 _infoTile(
                   'Refund Amount',
-                  '${booking['currencyCode'] ?? 'USD'} ${(booking['refundAmount'] ?? 0).toStringAsFixed(2)}',
+                  '${booking['currencyCode'] ?? 'AED'} ${_amt(booking['refundAmount'])}',
                   icon: Icons.replay_rounded,
                   valueColor: Colors.green[700],
                   isLast: true,
@@ -1226,6 +1417,13 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
         ),
       ],
     );
+  }
+
+  String _amt(dynamic v) {
+    if (v == null) return '0.00';
+    if (v is double) return v.toStringAsFixed(2);
+    if (v is int) return v.toDouble().toStringAsFixed(2);
+    return v.toString();
   }
 
   Widget _buildDayCharge(Map<String, dynamic> day) {
@@ -1246,7 +1444,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   style: const TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w700)),
               Text(
-                '${day['currencyCode'] ?? 'USD'} ${(day['totalAmount'] ?? 0.0).toStringAsFixed(2)}',
+                '${day['currencyCode'] ?? 'AED'} ${_amt(day['totalAmount'])}',
                 style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: AppColors.primary,
@@ -1259,10 +1457,12 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Base Rate',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[500])),
+                  style: TextStyle(
+                      fontSize: 12, color: Colors.grey[500])),
               Text(
-                  '${day['currencyCode'] ?? 'USD'} ${(day['baseRate'] ?? 0.0).toStringAsFixed(2)}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                  '${day['currencyCode'] ?? 'AED'} ${_amt(day['baseRate'])}',
+                  style: TextStyle(
+                      fontSize: 12, color: Colors.grey[600])),
             ],
           ),
           if ((day['additionalChargesAmount'] ?? 0) > 0) ...[
@@ -1271,10 +1471,12 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('Additional',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[500])),
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey[500])),
                 Text(
-                    '${day['currencyCode'] ?? 'USD'} ${(day['additionalChargesAmount'] ?? 0.0).toStringAsFixed(2)}',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                    '${day['currencyCode'] ?? 'AED'} ${_amt(day['additionalChargesAmount'])}',
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey[600])),
               ],
             ),
           ],
@@ -1291,6 +1493,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
     required Widget child,
   }) {
     return Container(
+      margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1313,7 +1516,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                   decoration: BoxDecoration(
                       color: AppColors.primary.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8)),
-                  child: Icon(icon, size: 16, color: AppColors.primary),
+                  child:
+                      Icon(icon, size: 16, color: AppColors.primary),
                 ),
                 const SizedBox(width: 10),
                 Text(title,
@@ -1348,8 +1552,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
               SizedBox(
                 width: 110,
                 child: Text(label,
-                    style:
-                        TextStyle(fontSize: 13, color: Colors.grey[600])),
+                    style: TextStyle(
+                        fontSize: 13, color: Colors.grey[600])),
               ),
               Expanded(
                 child: Text(
@@ -1365,16 +1569,22 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
           ),
         ),
         if (!isLast)
-          Divider(height: 1, thickness: 0.5, color: Colors.grey[200]),
+          Divider(
+              height: 1,
+              thickness: 0.5,
+              color: Colors.grey[200]),
       ],
     );
   }
 
-  Widget _priceRow(String label, String value, {Color? valueColor}) {
+  Widget _priceRow(String label, String value,
+      {Color? valueColor}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontSize: 13, color: Colors.grey[700])),
+        Text(label,
+            style:
+                TextStyle(fontSize: 13, color: Colors.grey[700])),
         Text(
           value,
           style: TextStyle(

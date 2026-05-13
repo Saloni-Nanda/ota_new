@@ -52,6 +52,11 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
   int _selectedCategory  = 0;
   HotelFilters _currentFilters = const HotelFilters();
 
+  // Keep filter UI stable when navigating back.
+  // No local disposal reset here (state is managed by controllers & rebuild).
+
+
+
   // ── Static location data ─────────────────────────────────────────────────
   static const List<_Location> _locations = [
     _Location(city: 'Kyoto',    country: 'Singapore',         imageUrl: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ4dQybk2scq35q4w1EXJdJzYv_3tFWeGMUpg&s'),
@@ -81,7 +86,16 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
   void initState() {
     super.initState();
     _wishlistCtrl.fetchWishlist();
+
+    // Initial fetch uses controller defaults.
+    // (Search bar will filter home list without navigating.)
+    // Ensure home also refreshes from pull-to-refresh / navigation back.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _hotelCtrl.fetchHotelsFromApi(filters: _currentFilters);
+    });
   }
+
+
 
   /// Synchronizes the selected category pill with the current filters
   void _syncCategoryFromFilters(HotelFilters filters) {
@@ -152,8 +166,22 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
       fromHomePage: true,
     );
 
-    Get.toNamed(AppRoutes.batchHotels, arguments: {'city': city});
+    // Filter home list by the selected/search city (no hotels list page).
+    final updatedFilters = _currentFilters.copyWith(
+      city: city,
+      // Keep country/searchQuery empty to rely only on city for filtering.
+      country: null,
+      searchQuery: '',
+    );
+
+
+    setState(() {
+      _currentFilters = updatedFilters;
+    });
+
+    _hotelCtrl.fetchHotelsFromApi(filters: updatedFilters);
   }
+
 
 
   void _updateActiveFilterCount(HotelFilters filters) {
@@ -208,18 +236,64 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
       backgroundColor: AppColors.background,
       body: Obx(() {
         final isLoading = _hotelCtrl.isLoading.value;
-        final hotels    = _hotelCtrl.apiHotels;
+        final hotels    = _hotelCtrl.apiHotels.toList();
         final errorMsg  = _hotelCtrl.error.value;
 
-        return CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(child: _buildHeader()),
+        return RefreshIndicator(
+          onRefresh: () async {
+            _hotelCtrl.fetchHotelsFromApi(filters: _currentFilters);
+          },
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _buildHeader()),
+
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 child: HotelSearchBar(
                   onSearch:          _onSearch,
+                  onQueryChangedDebounced: (q) async {
+                    final typed = q.trim();
+
+                    // If user clears input completely, show all properties again.
+                    if (typed.isEmpty) {
+                      // Requirement: when tapping the X (clearing the search bar),
+                      // remove ALL filters and fetch without city param.
+                      setState(() {
+                        _selectedCategory = 0;
+                        _currentFilters = const HotelFilters();
+                        _activeFilterCount = 0;
+                      });
+                      _hotelCtrl.fetchHotelsFromApi();
+                      return;
+                    }
+
+
+                    if (typed.length < 3) return;
+
+                    // Use autocomplete API and pass the selected/returned city
+                    // into filters for fetching hotels.
+                    final suggestions = await _getHomeSuggestions(typed);
+                    final cityToUse = suggestions.isNotEmpty ? suggestions.first : typed;
+
+                    await _latestSearchService.saveCity(
+                      city: cityToUse,
+                      fromHomePage: true,
+                    );
+
+                    final updatedFilters = _currentFilters.copyWith(
+                      city: cityToUse,
+                      country: null,
+                      searchQuery: '',
+                    );
+
+                    setState(() {
+                      _currentFilters = updatedFilters;
+                    });
+
+                    _hotelCtrl.fetchHotelsFromApi(filters: updatedFilters);
+                  },
                   onGetSuggestions:  _getHomeSuggestions,
                   onGetLatest:       _getHomeLatest,
                   onFilterTap:       _onFilterTap,
@@ -266,7 +340,7 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
 
             const SliverToBoxAdapter(child: SizedBox(height: 48)),
           ],
-        );
+        ));
       }),
     );
   }

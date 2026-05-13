@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
+import 'package:royalcontinent/utils/app_dialog.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
+import 'package:royalcontinent/utils/app_snackbar.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
 class LoginPage extends StatefulWidget {
@@ -15,6 +17,8 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
+  String? _bannerError;
 
   final AuthController _authCtrl = Get.find<AuthController>();
 
@@ -26,6 +30,8 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _login() async {
+    setState(() => _bannerError = null);
+
     if (!_formKey.currentState!.validate()) return;
 
     final success = await _authCtrl.login(
@@ -34,14 +40,20 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     if (success) {
+      AppSnackbar.success('Welcome back!');
       Get.offNamed(AppRoutes.main);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_authCtrl.error.value),
-          backgroundColor: Colors.red,
-        ),
-      );
+      final msg = _authCtrl.error.value.isNotEmpty
+          ? _authCtrl.error.value
+          : 'Login failed. Please try again.';
+
+      setState(() => _bannerError = msg);
+
+      // AppDialog.showError(
+      //   msg,
+      //   title: 'Login failed',
+      //   onRetry: _login,
+      // );
     }
   }
 
@@ -56,6 +68,7 @@ class _LoginPageState extends State<LoginPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 48),
+
               // Header
               Center(
                 child: Column(
@@ -93,7 +106,13 @@ class _LoginPageState extends State<LoginPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 48),
+              const SizedBox(height: 40),
+
+              // Inline error banner
+              if (_bannerError != null) ...[
+                AppDialog.errorBanner(_bannerError!),
+                const SizedBox(height: 16),
+              ],
 
               // Login Form
               Form(
@@ -101,11 +120,11 @@ class _LoginPageState extends State<LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Email Field
+                    // Email
                     const Text(
                       'Email',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textDark,
                       ),
@@ -114,8 +133,18 @@ class _LoginPageState extends State<LoginPage> {
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
+                      onChanged: (_) {
+                        if (_bannerError != null) {
+                          setState(() => _bannerError = null);
+                        }
+                      },
                       decoration: InputDecoration(
                         hintText: 'Enter your email',
+                        prefixIcon: Icon(
+                          Icons.mail_outline_rounded,
+                          color: AppColors.textMuted,
+                          size: 20,
+                        ),
                         filled: true,
                         fillColor: Colors.white,
                         border: OutlineInputBorder(
@@ -128,26 +157,39 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: AppColors.primary),
+                          borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+                        ),
+                        errorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE24B4A)),
+                        ),
+                        focusedErrorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE24B4A), width: 1.5),
+                        ),
+                        errorStyle: const TextStyle(
+                          color: Color(0xFFA32D2D),
+                          fontSize: 12,
                         ),
                       ),
                       validator: (value) {
-                        if (value == null || value.isEmpty) {
+                        if (value == null || value.trim().isEmpty) {
                           return 'Please enter your email';
                         }
-                        if (!GetUtils.isEmail(value)) {
-                          return 'Please enter a valid email';
+                        if (!GetUtils.isEmail(value.trim())) {
+                          return 'Please enter a valid email address';
                         }
                         return null;
                       },
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
 
-                    // Password Field
+                    // Password
                     const Text(
                       'Password',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textDark,
                       ),
@@ -155,9 +197,30 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _passwordController,
-                      obscureText: true,
+                      obscureText: _obscurePassword,
+                      onChanged: (_) {
+                        if (_bannerError != null) {
+                          setState(() => _bannerError = null);
+                        }
+                      },
                       decoration: InputDecoration(
                         hintText: 'Enter your password',
+                        prefixIcon: Icon(
+                          Icons.lock_outline_rounded,
+                          color: AppColors.textMuted,
+                          size: 20,
+                        ),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: AppColors.textMuted,
+                            size: 20,
+                          ),
+                          onPressed: () =>
+                              setState(() => _obscurePassword = !_obscurePassword),
+                        ),
                         filled: true,
                         fillColor: Colors.white,
                         border: OutlineInputBorder(
@@ -170,7 +233,20 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: AppColors.primary),
+                          borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+                        ),
+                        errorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE24B4A)),
+                        ),
+                        focusedErrorBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFE24B4A), width: 1.5),
+                        ),
+                        errorStyle: const TextStyle(
+                          color: Color(0xFFA32D2D),
+                          fontSize: 12,
                         ),
                       ),
                       validator: (value) {
@@ -188,27 +264,36 @@ class _LoginPageState extends State<LoginPage> {
                     // Login Button
                     SizedBox(
                       width: double.infinity,
-                      height: 56,
+                      height: 52,
                       child: Obx(() => ElevatedButton(
-                        onPressed: _authCtrl.isLoading.value ? null : _login,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: _authCtrl.isLoading.value
-                            ? const CircularProgressIndicator(color: Colors.white)
-                            : const Text(
-                                'Sign In',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            onPressed: _authCtrl.isLoading.value ? null : _login,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              disabledBackgroundColor:
+                                  AppColors.primary.withOpacity(0.6),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                      )),
+                              elevation: 0,
+                            ),
+                            child: _authCtrl.isLoading.value
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2.5,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Sign In',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          )),
                     ),
                   ],
                 ),
@@ -216,7 +301,7 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 32),
 
-              // Register Link
+              // Register link
               Center(
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,

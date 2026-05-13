@@ -1,7 +1,11 @@
 # TODO
-- [ ] Update `WishlistController` to expose reactive `RxSet<String>` (propertyIds) for fast UI toggle.
-- [ ] Update `fetchWishlist()` to populate the set (and still keep `wishlistItems` updated).
-- [ ] Add optimistic update (or at least immediate set update) in `addToWishlist` / `removeFromWishlist` after success.
-- [ ] (If needed) adjust heart button widget to rely on the reactive set.
-- [ ] Run `flutter analyze` (and/or tests) to ensure no build errors.
+
+## Implement shared hotel search behavior across pages
+- [ ] Update `lib/ui/home/hotels_list_page.dart` to use the shared `HotelSearchBar` everywhere:
+  - [ ] Provide `onGetSuggestions` (calls API autocomplete cities)
+  - [ ] Provide `onGetLatest` (shows recent searches for list page)
+  - [ ] On submit + suggestion tap: save searched city to list-page latest searches (`fromHomePage:false`)
+  - [ ] Update `_cityFilter` and `_filters.city` when user searches a different city (remove “fixed city”)
+  - [ ] Ensure filter sheet apply/clear still behaves correctly with city filter.
+- [ ] Run `flutter analyze` and perform a quick manual test of city switching + recent search dropdown.
 

@@ -1,18 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+
 
 import 'package:royalcontinent/controllers/api_controller.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
-import 'package:royalcontinent/controllers/chat_controller.dart';
 import 'package:royalcontinent/controllers/hotel_controller.dart';
 import 'package:royalcontinent/controllers/search_controller.dart';
 import 'package:royalcontinent/controllers/wishlist_controller.dart';
-import 'package:royalcontinent/models/booking_model.dart';
-import 'package:royalcontinent/models/chat_message.dart';
-import 'package:royalcontinent/services/hive_service.dart';
 import 'package:royalcontinent/ui/home/hotels_home_page.dart';
+
 import 'package:royalcontinent/ui/auth/splash_page.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
@@ -60,20 +57,14 @@ class _AppInitializerState extends State<AppInitializer> {
   Future<void> _initializeApp() async {
     await dotenv.load(fileName: '.env');
 
-    await Hive.initFlutter();
-    Hive.registerAdapter(BookingModelAdapter());
-    Hive.registerAdapter(GuestAdapter());
-    Hive.registerAdapter(ChatMessageAdapter());
-
-    final hiveService = HiveService();
-    await hiveService.init();
-    Get.put(hiveService, permanent: true);
     Get.put(ApiController(), permanent: true);
+    // Hive persistence layer removed.
+
     Get.put(AuthController(), permanent: true);
+
     Get.put(HotelController(), permanent: true);
     Get.put(AppSearchController(), permanent: true);
     Get.put(WishlistController(), permanent: true);
-    Get.put(ChatController(), permanent: true);
   }
 
   @override

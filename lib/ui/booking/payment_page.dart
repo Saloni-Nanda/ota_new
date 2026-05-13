@@ -2224,14 +2224,14 @@ class _PaymentPageState extends State<PaymentPage>
                 child: ElevatedButton(
                   onPressed: () {
                     Navigator.pop(context);
-                    Get.offAllNamed(
-                      '/bookingdetails',
-                      arguments: {
-                        'bookingCode': bookingCode,
-                        'propertyCode': propertyCode,
-                        'tab': 1,
-                      },
-                    );
+                    // Get.offAllNamed(
+                    //   '/bookingdetails',
+                    //   arguments: {
+                    //     'bookingCode': bookingCode,
+                    //     'propertyCode': propertyCode,
+                    //     'tab': 1,
+                    //   },
+                    // );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,

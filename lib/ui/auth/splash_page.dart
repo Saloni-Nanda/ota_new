@@ -22,6 +22,9 @@ class _SplashPageState extends State<SplashPage>
   late final Animation<double> _dotsFade;
   late final Animation<double> _barsFade;
 
+  Worker? _authWorker;
+  bool _hasNavigated = false;
+
   final List<String> _assetImages = [
     'assets/hotel1.jpeg',
     'assets/hotel2.jpeg',
@@ -80,33 +83,48 @@ class _SplashPageState extends State<SplashPage>
     _checkAuthStatus();
   }
 
-  Future<void> _checkAuthStatus() async {
-    final authCtrl = Get.find<AuthController>();
+  /// Navigate to the correct screen after the minimum splash delay.
+  /// Guards against double-navigation and calls to dead widgets.
+  void _navigate() async {
+    if (_hasNavigated) return;
+    _hasNavigated = true;
 
-    // Wait until AuthController finishes loading token/profile and (if needed)
-    // validating the token by fetching user details.
-    // authInitialized is an RxBool; wait until it becomes true.
-    const maxWait = Duration(seconds: 8);
-    final start = DateTime.now();
-    while (!authCtrl.authInitialized.value) {
-      if (DateTime.now().difference(start) > maxWait) break;
-      await Future.delayed(const Duration(milliseconds: 50));
-    }
+    // Cancel the ever-worker so it doesn't fire again after navigation.
+    _authWorker?.dispose();
+    _authWorker = null;
 
-
+    // Enforce minimum visible splash time.
+    await Future.delayed(const Duration(milliseconds: 1500));
 
     if (!mounted) return;
 
+    final authCtrl = Get.find<AuthController>();
     if (authCtrl.isLoggedIn.value) {
-      Get.offNamed(AppRoutes.main);
+      Get.offAllNamed(AppRoutes.main);
     } else {
-      Get.offNamed(AppRoutes.login);
+      Get.offAllNamed(AppRoutes.login);
     }
   }
 
+  void _checkAuthStatus() {
+    final authCtrl = Get.find<AuthController>();
+
+    // If auth is already resolved (e.g. controller initialised before splash
+    // mounted), navigate immediately.
+    if (authCtrl.authInitialized.value) {
+      _navigate();
+      return;
+    }
+
+    // Otherwise wait for the controller to finish loading credentials.
+    _authWorker = ever(authCtrl.authInitialized, (bool ready) {
+      if (ready) _navigate();
+    });
+  }
 
   @override
   void dispose() {
+    _authWorker?.dispose();
     _masterCtrl.dispose();
     super.dispose();
   }
@@ -179,21 +197,6 @@ class _SplashPageState extends State<SplashPage>
                         ),
 
                         const SizedBox(height: 32),
-
-                        // Dot indicator
-                        // FadeTransition(
-                        //   opacity: _dotsFade,
-                        //   child: const Row(
-                        //     mainAxisAlignment: MainAxisAlignment.center,
-                        //     children: [
-                        //       _Dot(active: true),
-                        //       SizedBox(width: 6),
-                        //       _Dot(active: false),
-                        //       SizedBox(width: 6),
-                        //       _Dot(active: false),
-                        //     ],
-                        //   ),
-                        // ),
                       ],
                     ),
                   ),
@@ -284,8 +287,8 @@ class _PolaroidCollage extends StatefulWidget {
 class _PolaroidCollageState extends State<_PolaroidCollage>
     with TickerProviderStateMixin {
   final List<AnimationController> _cardCtrls = [];
-  final List<Animation<double>> _cardFades = [];
-  final List<Animation<Offset>> _cardSlides = [];
+  final List<Animation<double>>   _cardFades  = [];
+  final List<Animation<Offset>>   _cardSlides = [];
 
   @override
   void initState() {
@@ -314,9 +317,7 @@ class _PolaroidCollageState extends State<_PolaroidCollage>
 
   @override
   void dispose() {
-    for (final c in _cardCtrls) {
-      c.dispose();
-    }
+    for (final c in _cardCtrls) c.dispose();
     super.dispose();
   }
 
@@ -366,7 +367,7 @@ class _PolaroidCollageState extends State<_PolaroidCollage>
           final c = configs[i];
           return Positioned(
             left: c.left,
-            top: c.top,
+            top:  c.top,
             child: FadeTransition(
               opacity: _cardFades[i],
               child: SlideTransition(
@@ -384,21 +385,21 @@ class _PolaroidCollageState extends State<_PolaroidCollage>
     return Transform.rotate(
       angle: c.angle * 3.14159 / 180,
       child: Container(
-        width: c.size.width,
+        width:  c.size.width,
         height: c.size.height,
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.14),
-              blurRadius: 20,
+              color:       Colors.black.withOpacity(0.14),
+              blurRadius:  20,
               spreadRadius: -2,
-              offset: const Offset(2, 8),
+              offset:      const Offset(2, 8),
             ),
             BoxShadow(
-              color: Colors.black.withOpacity(0.06),
+              color:      Colors.black.withOpacity(0.06),
               blurRadius: 6,
-              offset: const Offset(0, 2),
+              offset:     const Offset(0, 2),
             ),
           ],
         ),
@@ -422,8 +423,8 @@ class _PolaroidCollageState extends State<_PolaroidCollage>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
+                    begin:  Alignment.topCenter,
+                    end:    Alignment.bottomCenter,
                     colors: [
                       Colors.transparent,
                       Colors.black.withOpacity(0.08),
@@ -441,10 +442,10 @@ class _PolaroidCollageState extends State<_PolaroidCollage>
 
 class _PolaroidConfig {
   final double left, top;
-  final Size size;
+  final Size   size;
   final double angle;
   final String assetPath;
-  final int zIndex;
+  final int    zIndex;
 
   const _PolaroidConfig({
     required this.left,
@@ -467,7 +468,7 @@ class _Dot extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      width: active ? 28 : 8,
+      width:  active ? 28 : 8,
       height: 5,
       decoration: BoxDecoration(
         color: active ? AppColors.primary : const Color(0xFFCCCCCC),
