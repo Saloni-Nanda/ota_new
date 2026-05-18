@@ -1,6 +1,8 @@
 import 'package:get/get.dart';
+import 'package:royalcontinent/controllers/wishlist_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:royalcontinent/controllers/api_controller.dart';
+import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_snackbar.dart';
 
 class AuthController extends GetxController {
@@ -57,6 +59,13 @@ class AuthController extends GetxController {
     } catch (_) {
       return false;
     }
+  }
+
+  bool ensureLoggedIn({String message = 'Please log in to continue'}) {
+    if (isLoggedIn.value) return true;
+    AppSnackbar.info(message);
+    Get.toNamed(AppRoutes.login);
+    return false;
   }
 
   Future<bool> register({
@@ -258,11 +267,65 @@ class AuthController extends GetxController {
     userRole.value = 'Customer';
     isLoggedIn.value = false;
 
+    if (Get.isRegistered<WishlistController>()) {
+      Get.find<WishlistController>().clearWishlist();
+    }
+
     if (showExpiredMessage) {
       AppSnackbar.warning(
         'Your session has expired. Please sign in again.',
         actionLabel: 'OK',
       );
+    }
+  }
+
+  /// Send OTP to email for password reset.
+  Future<bool> sendOtpForPasswordReset({required String email}) async {
+    isLoading.value = true;
+    error.value = '';
+
+    try {
+      final result = await _apiController.sendOtp(email: email);
+      if (result['success'] == true) {
+        return true;
+      }
+      error.value = result['message'] ?? result['error'] ?? 'Failed to send OTP';
+      return false;
+    } catch (_) {
+      error.value = 'An unexpected error occurred. Please try again.';
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// Verify OTP and set new password.
+  Future<bool> verifyOtpAndResetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    isLoading.value = true;
+    error.value = '';
+
+    try {
+      final result = await _apiController.verifyOtp(
+        email: email,
+        otp: otp,
+        newPassword: newPassword,
+      );
+
+      if (result['success'] == true) {
+        return true;
+      }
+
+      error.value = result['message'] ?? result['error'] ?? 'Failed to verify OTP';
+      return false;
+    } catch (_) {
+      error.value = 'An unexpected error occurred. Please try again.';
+      return false;
+    } finally {
+      isLoading.value = false;
     }
   }
 }

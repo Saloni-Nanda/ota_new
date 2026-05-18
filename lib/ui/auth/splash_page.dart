@@ -97,13 +97,7 @@ class _SplashPageState extends State<SplashPage>
     await Future.delayed(const Duration(milliseconds: 1500));
 
     if (!mounted) return;
-
-    final authCtrl = Get.find<AuthController>();
-    if (authCtrl.isLoggedIn.value) {
-      Get.offAllNamed(AppRoutes.main);
-    } else {
-      Get.offAllNamed(AppRoutes.login);
-    }
+    Get.offAllNamed(AppRoutes.main);
   }
 
   void _checkAuthStatus() {

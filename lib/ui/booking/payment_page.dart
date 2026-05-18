@@ -518,7 +518,12 @@ class _PaymentPageState extends State<PaymentPage>
                 Expanded(
                   child: _datePill(
                     label: 'CHECK-IN',
-                    date: _formatDate(bd['startDate']),
+date: _formatDate(
+                      bd['startDate'] ??
+                      bd['reservationStartDate'] ??
+                      bd['checkInDate'] ??
+                      '',
+                    ),
                     icon: Icons.login_rounded,
                   ),
                 ),
@@ -556,7 +561,13 @@ class _PaymentPageState extends State<PaymentPage>
                 Expanded(
                   child: _datePill(
                     label: 'CHECK-OUT',
-                    date: _formatDate(bd['endDate']),
+                    // Backend may send checkout date under different keys.
+                    date: _formatDate(
+                      bd['endDate'] ??
+                      bd['reservationEndDate'] ??
+                      bd['checkOutDate'] ??
+                      '',
+                    ),
                     icon: Icons.logout_rounded,
                     alignRight: true,
                   ),

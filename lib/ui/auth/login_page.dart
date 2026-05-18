@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
+import 'package:royalcontinent/ui/home/hotels_home_page.dart';
 import 'package:royalcontinent/utils/app_dialog.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_snackbar.dart';
@@ -41,7 +42,7 @@ class _LoginPageState extends State<LoginPage> {
 
     if (success) {
       AppSnackbar.success('Welcome back!');
-      Get.offNamed(AppRoutes.main);
+      Get.offAllNamed(AppRoutes.main);
     } else {
       final msg = _authCtrl.error.value.isNotEmpty
           ? _authCtrl.error.value
@@ -299,7 +300,23 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 18),
+
+              // Forgot password
+              Center(
+                child: TextButton(
+                  onPressed: () => Get.toNamed(AppRoutes.forgotPassword),
+                  child: Text(
+                    'Forgot password?',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 6),
 
               // Register link
               Center(

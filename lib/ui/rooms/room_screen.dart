@@ -4,8 +4,11 @@ import 'package:royalcontinent/utils/app_theme.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/hotel_controller.dart';
 import 'package:royalcontinent/controllers/api_controller.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/search_controller.dart'
     as search_ctrl;
+import 'package:royalcontinent/utils/app_routes.dart';
+import 'package:royalcontinent/utils/app_snackbar.dart';
 import 'package:royalcontinent/ui/rooms/amenities_widget.dart';
 import 'package:royalcontinent/ui/rooms/gallery_widget.dart';
 import 'package:royalcontinent/ui/rooms/rooms_list_widget.dart';
@@ -442,6 +445,15 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authCtrl = Get.find<AuthController>();
+    if (!authCtrl.isLoggedIn.value) {
+      Future.microtask(() {
+        AppSnackbar.info('Login required to view rooms');
+        Get.offNamed(AppRoutes.login);
+      });
+      return const Scaffold(body: SizedBox.shrink());
+    }
+
     if (data.isEmpty && !_isLoading && _errorMessage == null) {
       return const Scaffold(
           body: Center(child: CircularProgressIndicator()));

@@ -50,14 +50,11 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
   bool _videoInitialized = false;
   bool _videoInitializing = false;
   bool _videoError = false;
-
-  /// True once the user taps the play button — hides the custom overlay
   bool _videoStarted = false;
-
   bool _isLoading = false;
+  
   bool get _isProgramJoined => widget.isJoined;
 
-  // ─── Lifecycle ─────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
@@ -73,7 +70,6 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     super.dispose();
   }
 
-  // ─── Video init ────────────────────────────────────────────────────────────
   Future<void> _initVideo() async {
     if (_videoInitializing || _videoInitialized) return;
     final url = widget.videoUrl;
@@ -93,7 +89,6 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         return;
       }
 
-      // Auto-play as soon as loaded, show controls, hide custom overlay
       final chewie = ChewieController(
         videoPlayerController: controller,
         autoPlay: true,
@@ -120,7 +115,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         _chewieController = chewie;
         _videoInitialized = true;
         _videoInitializing = false;
-        _videoStarted = true; // hide custom overlay immediately
+        _videoStarted = true;
       });
     } catch (e) {
       debugPrint('Video init error: $e');
@@ -133,15 +128,12 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     }
   }
 
-  /// Called when user taps the custom play overlay (only reachable if
-  /// video was still loading when user tapped — autoplay handles the rest).
   void _onPlayTapped() {
     if (!_videoInitialized || _chewieController == null) return;
     setState(() => _videoStarted = true);
     _videoController!.play();
   }
 
-  // ─── Retry after error ─────────────────────────────────────────────────────
   void _retryVideo() {
     _chewieController?.dispose();
     _videoController?.dispose();
@@ -156,7 +148,6 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     _initVideo();
   }
 
-  // ─── Join flow ─────────────────────────────────────────────────────────────
   void _openJoinFlow() {
     if (_isProgramJoined) return;
 
@@ -171,8 +162,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
       builder: (dlgCtx) => StatefulBuilder(
         builder: (_, setDlg) => Dialog(
           backgroundColor: Colors.white,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Form(
@@ -247,14 +237,15 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                     },
                   ),
                   const SizedBox(height: 24),
+                  // Buttons with proper alignment
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () => Navigator.pop(dlgCtx),
                           style: OutlinedButton.styleFrom(
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 14),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             side: BorderSide(color: Colors.grey[300]!),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
@@ -267,6 +258,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
+                        flex: 2,
                         child: ElevatedButton(
                           onPressed: _isLoading
                               ? null
@@ -279,11 +271,9 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                                   final email = emailCtrl.text.trim();
                                   final name = nameCtrl.text.trim();
                                   final mobile = mobileCtrl.text.trim();
-                                  final propertyId =
-                                      widget.propertyId ?? '';
+                                  final propertyId = widget.propertyId ?? '';
 
-                                  final checkResult =
-                                      await _callCheckDiscount(
+                                  final checkResult = await _callCheckDiscount(
                                     email: email,
                                     propertyId: propertyId,
                                   );
@@ -294,8 +284,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                                     Navigator.pop(dlgCtx);
                                     _handleSuccess(
                                       email: email,
-                                      percentage: checkResult['percentage']
-                                          as int,
+                                      percentage: checkResult['percentage'] as int,
                                     );
                                     return;
                                   }
@@ -314,8 +303,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                                   if (regResult['eligible'] == true) {
                                     _handleSuccess(
                                       email: email,
-                                      percentage:
-                                          regResult['percentage'] as int,
+                                      percentage: regResult['percentage'] as int,
                                     );
                                   } else {
                                     _showErrorSnack(
@@ -326,16 +314,15 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                                 },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: theme.AppColors.primary,
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 14),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
                             elevation: 0,
                           ),
                           child: _isLoading
                               ? const SizedBox(
-                                  height: 18,
-                                  width: 18,
+                                  height: 20,
+                                  width: 20,
                                   child: CircularProgressIndicator(
                                     color: Colors.white,
                                     strokeWidth: 2,
@@ -344,7 +331,8 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                               : const Text('Join & Get Discount',
                                   style: TextStyle(
                                       fontWeight: FontWeight.w600,
-                                      color: Colors.white)),
+                                      color: Colors.white,
+                                      fontSize: 14)),
                         ),
                       ),
                     ],
@@ -370,8 +358,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
       ]),
       backgroundColor: Colors.green[700],
       behavior: SnackBarBehavior.floating,
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       margin: const EdgeInsets.all(16),
       duration: const Duration(seconds: 3),
     ));
@@ -380,17 +367,13 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
   void _showErrorSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Row(children: [
-        const Icon(Icons.error_outline_rounded,
-            color: Colors.white, size: 18),
+        const Icon(Icons.error_outline_rounded, color: Colors.white, size: 18),
         const SizedBox(width: 10),
-        Expanded(
-            child:
-                Text(message, style: const TextStyle(color: Colors.white))),
+        Expanded(child: Text(message, style: const TextStyle(color: Colors.white))),
       ]),
       backgroundColor: Colors.red[700],
       behavior: SnackBarBehavior.floating,
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       margin: const EdgeInsets.all(16),
       duration: const Duration(seconds: 3),
     ));
@@ -403,8 +386,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     try {
       final res = await http
           .post(
-            Uri.parse(
-                'https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount'),
+            Uri.parse('https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount'),
             headers: {'Content-Type': 'application/json'},
             body: json.encode({'email': email, 'propertyId': propertyId}),
           )
@@ -413,15 +395,13 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         final data = json.decode(res.body);
         final msg = (data['message'] as String? ?? '').toLowerCase();
         if (msg.contains('already registered')) {
-          final pct =
-              (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
+          final pct = (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
           return {'eligible': true, 'percentage': pct};
         }
         if (data['success'] == true && data['data'] != null) {
           final d = data['data'];
           if (d['isLoyaltyMember'] == true) {
-            final pct =
-                (d['discount']?['value'] as num?)?.toInt() ?? 10;
+            final pct = (d['discount']?['value'] as num?)?.toInt() ?? 10;
             return {'eligible': true, 'percentage': pct};
           }
         }
@@ -439,8 +419,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     try {
       final res = await http
           .post(
-            Uri.parse(
-                'https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount'),
+            Uri.parse('https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount'),
             headers: {'Content-Type': 'application/json'},
             body: json.encode({
               'email': email,
@@ -456,8 +435,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         final data = json.decode(res.body);
         final msg = (data['message'] as String? ?? '').toLowerCase();
         if (msg.contains('already registered')) {
-          final pct =
-              (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
+          final pct = (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
           return {'eligible': true, 'percentage': pct};
         }
         if (data['success'] == true) {
@@ -476,11 +454,16 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     }
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // BUILD
-  // ═══════════════════════════════════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
+    final hasVideo = widget.videoUrl != null && widget.videoUrl!.isNotEmpty;
+    final hasTerms = widget.termsText.isNotEmpty;
+    final hasBenefits = widget.benefitsTitle.isNotEmpty;
+    
+    if (!hasVideo && !hasTerms && !hasBenefits) {
+      return const SizedBox.shrink();
+    }
+    
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
@@ -497,35 +480,37 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildVideoSection(),
+          if (hasVideo) _buildVideoSection(),
           Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Divider(color: Colors.grey[200], thickness: 1),
-                const SizedBox(height: 5),
-                if (widget.termsText.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                
+                if (hasTerms) ...[
                   _sectionLabel(Icons.verified_outlined, 'Program Terms',
                       const Color(0xFF2E7D32)),
                   const SizedBox(height: 8),
                   _termsRow(widget.termsText),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   _oneTermLabel(
                       icon: Icons.local_offer_outlined,
                       discountValue: widget.discountValue.toDouble()),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                 ],
-                if (widget.benefitsTitle.isNotEmpty) ...[
+                
+                if (hasBenefits) ...[
                   _sectionLabel(Icons.star_outline_rounded, 'Special Benefits',
                       const Color(0xFFB8860B)),
                   const SizedBox(height: 8),
-                  _benefitsList(
-                      widget.benefitsTitle, widget.benefitsSubtitle),
-                  const SizedBox(height: 14),
+                  _benefitsList(widget.benefitsTitle, widget.benefitsSubtitle),
+                  const SizedBox(height: 16),
                 ],
+                
                 Divider(color: Colors.grey[200], thickness: 1),
                 _buildBottomRow(),
               ],
@@ -536,30 +521,35 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     );
   }
 
-  // ─── Video section ─────────────────────────────────────────────────────────
   Widget _buildVideoSection() {
     return ClipRRect(
       borderRadius: const BorderRadius.only(
         topLeft: Radius.circular(15),
         topRight: Radius.circular(15),
       ),
-      child: SizedBox(
+      child: Container(
         width: double.infinity,
         height: 200,
+        color: Colors.black,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // ── 1. Chewie player (full size, no FittedBox) ──────────────────
             if (_videoInitialized && _chewieController != null)
-              SizedBox.expand(
-                child: Chewie(controller: _chewieController!),
+              ClipRect(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: _videoController!.value.size.width,
+                    height: _videoController!.value.size.height,
+                    child: Chewie(controller: _chewieController!),
+                  ),
+                ),
               )
             else if (_videoError)
               _buildVideoError()
             else
               _buildThumbnail(),
 
-            // ── 2. Custom play overlay — hidden once user taps play ─────────
             if (!_videoStarted && !_videoError)
               GestureDetector(
                 onTap: _videoInitialized ? _onPlayTapped : null,
@@ -568,10 +558,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Thumbnail behind overlay while not yet initialized
                       if (!_videoInitialized) _buildThumbnail(),
-
-                      // Semi-dark gradient at bottom
                       Positioned(
                         bottom: 0,
                         left: 0,
@@ -590,8 +577,6 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                           ),
                         ),
                       ),
-
-                      // Play button circle
                       Center(
                         child: AnimatedOpacity(
                           opacity: _videoInitializing ? 0.5 : 1.0,
@@ -623,8 +608,6 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                           ),
                         ),
                       ),
-
-                      // Property name label
                       Positioned(
                         bottom: 14,
                         left: 14,
@@ -672,8 +655,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
       height: double.infinity,
       color: Colors.grey[200],
       child: Center(
-        child:
-            Icon(Icons.videocam_outlined, size: 48, color: Colors.grey[400]),
+        child: Icon(Icons.videocam_outlined, size: 48, color: Colors.grey[400]),
       ),
     );
   }
@@ -694,13 +676,11 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
           GestureDetector(
             onTap: _retryVideo,
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: theme.AppColors.primary.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                    color: theme.AppColors.primary.withOpacity(0.3)),
+                border: Border.all(color: theme.AppColors.primary.withOpacity(0.3)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -722,7 +702,6 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     );
   }
 
-  // ─── Other UI helpers ──────────────────────────────────────────────────────
   Widget _buildHeader() {
     return Row(
       children: [
@@ -755,11 +734,9 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
           ),
         ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: _isProgramJoined
-                ? Colors.green
-                : theme.AppColors.secondary,
+            color: _isProgramJoined ? Colors.green : theme.AppColors.secondary,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(
@@ -767,9 +744,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                 ? '${widget.joinedDiscountPercentage}% OFF ✓'
                 : '${widget.discountValue}% OFF',
             style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 13),
+                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
           ),
         ),
       ],
@@ -790,26 +765,16 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     );
   }
 
-  Widget _oneTermLabel(
-      {required IconData icon,
-      String? discountText,
-      double? discountValue}) {
+  Widget _oneTermLabel({required IconData icon, double? discountValue}) {
     return Row(
       children: [
         Icon(icon, size: 16, color: theme.AppColors.secondary),
         const SizedBox(width: 6),
-        if (discountText != null)
-          Text(discountText,
-              style: TextStyle(
-                  fontSize: 12,
-                  color: theme.AppColors.secondary,
-                  fontWeight: FontWeight.w600))
-        else if (discountValue != null)
-          Text('${discountValue.toInt()}% members only discount',
-              style: TextStyle(
-                  fontSize: 12,
-                  color: theme.AppColors.secondary,
-                  fontWeight: FontWeight.w600)),
+        Text('${discountValue?.toInt() ?? 0}% members only discount',
+            style: TextStyle(
+                fontSize: 12,
+                color: theme.AppColors.secondary,
+                fontWeight: FontWeight.w600)),
       ],
     );
   }
@@ -818,13 +783,11 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.check_circle_outline,
-            size: 15, color: Color(0xFF2E7D32)),
+        const Icon(Icons.check_circle_outline, size: 15, color: Color(0xFF2E7D32)),
         const SizedBox(width: 6),
         Expanded(
           child: Text(text,
-              style: TextStyle(
-                  fontSize: 13, color: Colors.grey[700], height: 1.5)),
+              style: TextStyle(fontSize: 13, color: Colors.grey[700], height: 1.5)),
         ),
       ],
     );
@@ -837,26 +800,22 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.star_outline_rounded,
-                size: 15, color: Color(0xFFB8860B)),
+            const Icon(Icons.star_outline_rounded, size: 15, color: Color(0xFFB8860B)),
             const SizedBox(width: 6),
             Expanded(
               child: Text(title,
-                  style: TextStyle(
-                      fontSize: 13, color: Colors.grey[700], height: 1.5)),
+                  style: TextStyle(fontSize: 13, color: Colors.grey[700], height: 1.5)),
             ),
           ],
         ),
         if (subtitle.isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: theme.AppColors.secondary.withOpacity(0.07),
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(
-                  color: theme.AppColors.secondary.withOpacity(0.25)),
+              border: Border.all(color: theme.AppColors.secondary.withOpacity(0.25)),
             ),
             child: Text(subtitle,
                 style: TextStyle(
@@ -874,6 +833,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
       children: [
         Row(
           children: [
+            // Original toggle button (Switch)
             Transform.scale(
               scale: 0.8,
               child: Switch(
@@ -887,6 +847,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                 inactiveTrackColor: Colors.grey[300],
               ),
             ),
+            // Join Program button
             GestureDetector(
               onTap: () {
                 if (!_isProgramJoined) _openJoinFlow();
@@ -941,8 +902,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                   decoration: BoxDecoration(
                     color: Colors.orange.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(20),
-                    border:
-                        Border.all(color: Colors.orange.withOpacity(0.4)),
+                    border: Border.all(color: Colors.orange.withOpacity(0.4)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -965,8 +925,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                 height: 50,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(15),
-                  border:
-                      Border.all(color: Colors.grey[200]!, width: 1.5),
+                  border: Border.all(color: Colors.grey[200]!, width: 1.5),
                   image: DecorationImage(
                     image: NetworkImage(widget.logoUrl!),
                     fit: BoxFit.cover,
@@ -983,8 +942,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                 child: RichText(
                   text: TextSpan(
                     text: 'Are you registered? ',
-                    style:
-                        TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                     children: [
                       TextSpan(
                         text: 'Identify yourself',
@@ -1004,8 +962,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         if (_isProgramJoined) ...[
           const SizedBox(height: 6),
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.green.withOpacity(0.07),
               borderRadius: BorderRadius.circular(10),
@@ -1049,8 +1006,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         hintText: hint,
         labelStyle: TextStyle(color: theme.AppColors.primary, fontSize: 13),
         hintStyle: TextStyle(color: Colors.grey[400], fontSize: 13),
-        prefixIcon:
-            Icon(icon, color: theme.AppColors.secondary, size: 20),
+        prefixIcon: Icon(icon, color: theme.AppColors.secondary, size: 20),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: Colors.grey[300]!),
@@ -1061,13 +1017,11 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide:
-              BorderSide(color: theme.AppColors.primary, width: 1.5),
+          borderSide: BorderSide(color: theme.AppColors.primary, width: 1.5),
         ),
         filled: true,
         fillColor: Colors.grey[50],
-        contentPadding:
-            const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+        contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       ),
       validator: validator,
     );

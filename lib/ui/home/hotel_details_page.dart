@@ -1,17 +1,19 @@
-// lib/ui/pages/hotel_details_page.dart
-//
-// Redesigned hotel details page — uses AppColors.primary & AppColors.secondary.
-
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:royalcontinent/controllers/hotel_controller.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/search_controller.dart';
 import 'package:royalcontinent/models/batch_hotels_model.dart';
-import 'package:royalcontinent/utils/app_theme.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
+import 'package:royalcontinent/utils/app_theme.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:http/http.dart' as http;
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class HotelDetailsPage extends StatelessWidget {
   const HotelDetailsPage({super.key});
@@ -21,7 +23,6 @@ class HotelDetailsPage extends StatelessWidget {
     final args = Get.arguments;
 
     // Route arguments are not always strongly typed.
-    // Some pages pass `BatchHotelProperty`, others pass a raw `Map`.
     final BatchHotelProperty hotel = args is BatchHotelProperty
         ? args
         : (args is Map<String, dynamic>
@@ -47,23 +48,17 @@ class HotelDetailsPage extends StatelessWidget {
                 amenities: const [],
               ));
 
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
-
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: const Color(0xFFF6F8FA),
         body: CustomScrollView(
           slivers: [
-            _HeroAppBar(hotel: hotel),
+            _HeroSliverAppBar(hotel: hotel),
             SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // const SizedBox(height: 20),
-                  // _StatsRow(hotel: hotel),
-                  // const SizedBox(height: 18),
-                  // _CheckInBar(hotel: hotel),
                   const SizedBox(height: 24),
                   _SectionLabel(text: 'About This Room'),
                   const SizedBox(height: 10),
@@ -91,10 +86,76 @@ class HotelDetailsPage extends StatelessWidget {
   }
 }
 
-// ── Hero SliverAppBar ──────────────────────────────────────────────────────────
-class _HeroAppBar extends StatelessWidget {
+class _HeroSliverAppBar extends StatelessWidget {
   final BatchHotelProperty hotel;
-  const _HeroAppBar({required this.hotel});
+  const _HeroSliverAppBar({required this.hotel});
+
+  Future<void> _shareHotel() async {
+    final lat = hotel.address.latitude;
+    final lng = hotel.address.longitude;
+
+    final text = 'Check out ${hotel.propertyName} (${hotel.fullAddress})';
+    
+    // Multiple map options
+    final googleMapsUrl = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
+    final appleMapsUrl = 'https://maps.apple.com/?ll=$lat,$lng&q=${hotel.propertyName.replaceAll(' ', '+')}';
+    final wazeUrl = 'https://www.waze.com/ul?ll=$lat,$lng&navigate=yes';
+    
+    final shareText = '''$text
+
+📍 Google Maps: $googleMapsUrl
+📍 Apple Maps: $appleMapsUrl
+📍 Waze: $wazeUrl
+
+⭐ Rating: ${hotel.starRating}/5
+🏷️ Type: ${hotel.propertyType ?? 'Hotel'}
+
+${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' : hotel.description}''';
+
+    try {
+      // Try to share with image if available
+      if (hotel.heroImageUrl != null && !kIsWeb) {
+        try {
+          final imageFile = await _downloadImage(hotel.heroImageUrl!);
+          if (imageFile != null) {
+            await Share.shareXFiles(
+              [XFile(imageFile.path)],
+              text: shareText,
+            );
+          } else {
+            await Share.share(shareText);
+          }
+        } catch (e) {
+          // Fallback to text-only share
+          await Share.share(shareText);
+        }
+      } else {
+        await Share.share(shareText);
+      }
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  Future<File?> _downloadImage(String imageUrl) async {
+    try {
+      final client = http.Client();
+      final response = await client.get(Uri.parse(imageUrl));
+      if (response.statusCode == 200) {
+        final directory = await getTemporaryDirectory();
+        final fileName = 'hotel_share_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        final file = File('${directory.path}/$fileName');
+        // Fixed: Use response.bodyBytes instead of response.body
+        await file.writeAsBytes(response.bodyBytes);
+        client.close();
+        return file;
+      }
+      client.close();
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +170,6 @@ class _HeroAppBar extends StatelessWidget {
         background: Stack(
           fit: StackFit.expand,
           children: [
-            // Hero photo
             hotel.heroImageUrl != null
                 ? CachedNetworkImage(
                     imageUrl: hotel.heroImageUrl!,
@@ -121,7 +181,6 @@ class _HeroAppBar extends StatelessWidget {
                   )
                 : Container(color: AppColors.primary.withOpacity(0.6)),
 
-            // Dual scrim: top nav area + bottom text area
             Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -137,11 +196,10 @@ class _HeroAppBar extends StatelessWidget {
               ),
             ),
 
-            // Nav row — back + share
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -150,31 +208,34 @@ class _HeroAppBar extends StatelessWidget {
                       onTap: () => Get.back(),
                     ),
                     _NavBtn(
-                      icon: Icons.ios_share_rounded,
-                      onTap: () {},
+                      icon: Icons.share_rounded,
+                      onTap: _shareHotel,
                     ),
                   ],
                 ),
               ),
             ),
 
-            // Hotel name, property type badge, address — bottom overlay
             Positioned(
-              bottom: 20, left: 20, right: 20,
+              bottom: 20,
+              left: 20,
+              right: 20,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Property type kicker badge
                   if ((hotel.propertyType ?? '').isNotEmpty)
                     Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.secondary.withOpacity(0.20),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                            color: AppColors.secondary.withOpacity(0.45)),
+                          color: AppColors.secondary.withOpacity(0.45),
+                        ),
                       ),
                       child: Text(
                         hotel.propertyType!.toUpperCase(),
@@ -187,7 +248,6 @@ class _HeroAppBar extends StatelessWidget {
                       ),
                     ),
 
-                  // Property name
                   Text(
                     hotel.propertyName,
                     style: const TextStyle(
@@ -201,12 +261,13 @@ class _HeroAppBar extends StatelessWidget {
 
                   const SizedBox(height: 6),
 
-                  // Address row + star rating
                   Row(
                     children: [
-                      Icon(Icons.location_on_rounded,
-                          size: 13,
-                          color: AppColors.secondary.withOpacity(0.85)),
+                      Icon(
+                        Icons.location_on_rounded,
+                        size: 13,
+                        color: AppColors.secondary.withOpacity(0.85),
+                      ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
@@ -245,7 +306,6 @@ class _HeroAppBar extends StatelessWidget {
   }
 }
 
-// ── Nav circle button ──────────────────────────────────────────────────────────
 class _NavBtn extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
@@ -269,220 +329,6 @@ class _NavBtn extends StatelessWidget {
   }
 }
 
-// ── Stats row ──────────────────────────────────────────────────────────────────
-// class _StatsRow extends StatelessWidget {
-//   final BatchHotelProperty hotel;
-//   const _StatsRow({required this.hotel});
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return Padding(
-//       padding: const EdgeInsets.symmetric(horizontal: 16),
-//       child: Row(
-//         children: [
-//           _StatTile(
-//             icon: Icons.straighten_rounded,
-//             value: '${hotel.roomSize ?? "—"} sqft',
-//             label: 'Room size',
-//           ),
-//           const SizedBox(width: 10),
-//           _StatTile(
-//             icon: Icons.landscape_rounded,
-//             value: hotel.viewType ?? 'Others',
-//             label: 'View',
-//           ),
-//           const SizedBox(width: 10),
-//           _StatTile(
-//             icon: Icons.people_rounded,
-//             value: '${hotel.maxOccupancy ?? 3} guests',
-//             label: 'Max capacity',
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-// }
-
-class _StatTile extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final String label;
-  const _StatTile(
-      {required this.icon, required this.value, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: AppColors.secondary, size: 22),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textDark,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: AppColors.textMuted,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Check-in / Check-out bar ───────────────────────────────────────────────────
-class _CheckInBar extends StatelessWidget {
-  final BatchHotelProperty hotel;
-  const _CheckInBar({required this.hotel});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          children: [
-            // Check-in block
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'CHECK-IN',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.3,
-                      color: Colors.white.withOpacity(0.50),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '8 May',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'From 14:00',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withOpacity(0.45),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Night count pill — uses secondary color
-            Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.secondary.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: AppColors.secondary.withOpacity(0.40)),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    '1',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.secondary,
-                    ),
-                  ),
-                  Text(
-                    'Night',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: AppColors.secondary.withOpacity(0.70),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Check-out block
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'CHECK-OUT',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.3,
-                      color: Colors.white.withOpacity(0.50),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '9 May',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Until 12:00',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withOpacity(0.45),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Section label ──────────────────────────────────────────────────────────────
 class _SectionLabel extends StatelessWidget {
   final String text;
   const _SectionLabel({required this.text});
@@ -512,7 +358,6 @@ class _SectionLabel extends StatelessWidget {
                 width: 30,
                 decoration: BoxDecoration(
                   color: AppColors.primary,
-                  //borderRadius: BorderRadius.circular(2),
                 ),
               ),
               const SizedBox(width: 3),
@@ -521,7 +366,6 @@ class _SectionLabel extends StatelessWidget {
                 width: 20,
                 decoration: BoxDecoration(
                   color: AppColors.secondary,
-                  //borderRadius: BorderRadius.circular(2),
                 ),
               ),
               const SizedBox(width: 3),
@@ -530,7 +374,6 @@ class _SectionLabel extends StatelessWidget {
                 width: 10,
                 decoration: BoxDecoration(
                   color: Colors.black,
-                 // borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ],
@@ -541,7 +384,6 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-// ── About card ─────────────────────────────────────────────────────────────────
 class _AboutCard extends StatelessWidget {
   final String text;
   const _AboutCard({required this.text});
@@ -570,7 +412,6 @@ class _AboutCard extends StatelessWidget {
   }
 }
 
-// ── Amenities wrap — uses primary/secondary tints ──────────────────────────────
 class _AmenitiesWrap extends StatelessWidget {
   final List amenities;
   const _AmenitiesWrap({required this.amenities});
@@ -583,36 +424,119 @@ class _AmenitiesWrap extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: amenities
-            .map(
-              (a) => Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.06),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                      color: AppColors.primary.withOpacity(0.15)),
-                ),
-                child: Text(
-                  a.name,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
+            .map((a) => Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
                   ),
-                ),
-              ),
-            )
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.primary.withOpacity(0.15),
+                    ),
+                  ),
+                  child: Text(
+                    a.name,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ))
             .toList(),
       ),
     );
   }
 }
 
-// ── Location card ──────────────────────────────────────────────────────────────
 class _LocationCard extends StatelessWidget {
   final BatchHotelProperty hotel;
   const _LocationCard({required this.hotel});
+
+  void _showMapOptions(BuildContext context) {
+    final lat = hotel.address.latitude;
+    final lng = hotel.address.longitude;
+    final name = hotel.propertyName;
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.map, color: Color(0xFF4285F4)),
+              title: const Text('Google Maps'),
+              subtitle: const Text('Navigate with Google Maps'),
+              onTap: () {
+                Navigator.pop(context);
+                _launchGoogleMaps(lat, lng);
+              },
+            ),
+            if (!Platform.isAndroid) // Apple Maps is available on iOS
+              ListTile(
+                leading: const Icon(Icons.map, color: Color(0xFF34A853)),
+                title: const Text('Apple Maps'),
+                subtitle: const Text('Navigate with Apple Maps'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _launchAppleMaps(lat, lng, name);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.directions_car, color: Color(0xFF33C3FF)),
+              title: const Text('Waze'),
+              subtitle: const Text('Navigate with Waze'),
+              onTap: () {
+                Navigator.pop(context);
+                _launchWaze(lat, lng);
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _launchGoogleMaps(double lat, double lng) async {
+    final url = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _launchAppleMaps(double lat, double lng, String name) async {
+    final encodedName = name.replaceAll(' ', '+');
+    final url = 'https://maps.apple.com/?ll=$lat,$lng&q=$encodedName';
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _launchWaze(double lat, double lng) async {
+    final url = 'https://www.waze.com/ul?ll=$lat,$lng&navigate=yes';
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -647,39 +571,82 @@ class _LocationCard extends StatelessWidget {
                   'Lat ${hotel.address.latitude.toStringAsFixed(4)},  '
                   'Lng ${hotel.address.longitude.toStringAsFixed(4)}',
                   style: TextStyle(
-                      fontSize: 12.5, color: AppColors.textMuted),
+                    fontSize: 12.5,
+                    color: AppColors.textMuted,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            GestureDetector(
-              onTap: () => _launchMaps(hotel),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.05),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: AppColors.primary.withOpacity(0.15)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.map_rounded,
-                        color: AppColors.secondary, size: 17),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Open in Maps',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => _showMapOptions(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.primary.withOpacity(0.15),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.map_rounded,
+                              color: AppColors.secondary, size: 17),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Open in Maps',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => _launchGoogleMaps(
+                      hotel.address.latitude,
+                      hotel.address.longitude,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.green.withOpacity(0.15),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.directions_car,
+                              color: Colors.green[700], size: 17),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Directions',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.green[700],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -688,7 +655,6 @@ class _LocationCard extends StatelessWidget {
   }
 }
 
-// ── Reserve button ─────────────────────────────────────────────────────────────
 class _ReserveButton extends StatefulWidget {
   final BatchHotelProperty hotel;
   const _ReserveButton({required this.hotel});
@@ -701,6 +667,10 @@ class _ReserveButtonState extends State<_ReserveButton> {
   bool _pressed = false;
 
   void _onExplore() {
+    final authCtrl = Get.find<AuthController>();
+    if (!authCtrl.ensureLoggedIn(message: 'Login required to view rooms')) {
+      return;
+    }
     final searchCtrl = Get.find<AppSearchController>();
     final now = DateTime.now();
     searchCtrl.updateSearchPayload({
@@ -749,9 +719,7 @@ class _ReserveButtonState extends State<_ReserveButton> {
           duration: const Duration(milliseconds: 110),
           height: 58,
           decoration: BoxDecoration(
-            color: _pressed
-                ? AppColors.primary.withOpacity(0.88)
-                : AppColors.primary,
+            color: _pressed ? AppColors.primary.withOpacity(0.88) : AppColors.primary,
             borderRadius: BorderRadius.circular(18),
             boxShadow: _pressed
                 ? []
@@ -786,17 +754,5 @@ class _ReserveButtonState extends State<_ReserveButton> {
         ),
       ),
     );
-  }
-}
-
-// ── Maps launcher helper ───────────────────────────────────────────────────────
-Future<void> _launchMaps(BatchHotelProperty hotel) async {
-  final lat = hotel.address.latitude;
-  final lng = hotel.address.longitude;
-  final url =
-      'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
-  final uri = Uri.parse(url);
-  if (await canLaunchUrl(uri)) {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 }

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/hotel_controller.dart';
 import 'package:royalcontinent/ui/booking/booking_details_page.dart';
+import 'package:royalcontinent/utils/app_routes.dart';
+import 'package:royalcontinent/utils/app_snackbar.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
 class MyBookingsPage extends StatefulWidget {
@@ -13,6 +16,7 @@ class MyBookingsPage extends StatefulWidget {
 
 class _MyBookingsPageState extends State<MyBookingsPage>
     with SingleTickerProviderStateMixin {
+  final AuthController _authCtrl = Get.find<AuthController>();
   final HotelController _hotelController = Get.find<HotelController>();
   final TextEditingController _bookingCodeController = TextEditingController();
   late final AnimationController _animController;
@@ -91,6 +95,14 @@ class _MyBookingsPageState extends State<MyBookingsPage>
 
   @override
   Widget build(BuildContext context) {
+    if (!_authCtrl.isLoggedIn.value) {
+      Future.microtask(() {
+        AppSnackbar.info('Please log in to view your bookings');
+        Get.offNamed(AppRoutes.login);
+      });
+      return const Scaffold(body: SizedBox.shrink());
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: CustomScrollView(

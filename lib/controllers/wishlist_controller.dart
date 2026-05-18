@@ -1,9 +1,11 @@
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/api_controller.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/models/batch_hotels_model.dart';
 
 class WishlistController extends GetxController {
   final ApiController _apiController = Get.find<ApiController>();
+  final AuthController _authController = Get.find<AuthController>();
 
   final RxList<WishlistItem> wishlistItems = <WishlistItem>[].obs;
 
@@ -17,7 +19,26 @@ class WishlistController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    fetchWishlist();
+    if (_authController.isLoggedIn.value) {
+      fetchWishlist();
+    } else {
+      clearWishlist();
+    }
+
+    ever(_authController.isLoggedIn, (bool loggedIn) {
+      if (loggedIn) {
+        fetchWishlist();
+      } else {
+        clearWishlist();
+      }
+    });
+  }
+
+  void clearWishlist() {
+    wishlistItems.clear();
+    wishlistPropertyIds.clear();
+    error.value = '';
+    isLoading.value = false;
   }
 
   Future<void> fetchWishlist() async {

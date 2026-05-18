@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/ui/booking/my_bookings_page.dart';
 import 'package:royalcontinent/ui/booking/reservations_page.dart';
 import 'package:royalcontinent/ui/notifications/notifications.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
+import 'package:royalcontinent/utils/app_snackbar.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -13,6 +15,13 @@ class ProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authCtrl = Get.find<AuthController>();
+    if (!authCtrl.isLoggedIn.value) {
+      Future.microtask(() {
+        AppSnackbar.info('Please log in to view profile');
+        Get.offNamed(AppRoutes.login);
+      });
+      return const Scaffold(body: SizedBox.shrink());
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -476,7 +485,7 @@ class ProfilePage extends StatelessWidget {
                       onPressed: () async {
                         Navigator.of(context).pop();
                         await authCtrl.logout();
-                        Get.offAllNamed(AppRoutes.splash);
+                        Get.offAllNamed(AppRoutes.main);
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.red.shade500,

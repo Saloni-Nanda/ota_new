@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/wishlist_controller.dart';
 import 'package:royalcontinent/controllers/hotel_controller.dart';
 import 'package:royalcontinent/controllers/search_controller.dart';
 import 'package:royalcontinent/models/batch_hotels_model.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
+import 'package:royalcontinent/utils/app_snackbar.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -13,6 +15,15 @@ class WishlistPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authCtrl = Get.find<AuthController>();
+    if (!authCtrl.isLoggedIn.value) {
+      Future.microtask(() {
+        AppSnackbar.info('Please log in to view wishlist');
+        Get.offNamed(AppRoutes.login);
+      });
+      return const Scaffold(body: SizedBox.shrink());
+    }
+
     final wishlistCtrl = Get.find<WishlistController>();
 
     return Scaffold(
@@ -119,6 +130,10 @@ class _WishlistHotelCard extends StatelessWidget {
   const _WishlistHotelCard({required this.hotel});
 
   void _openRooms() {
+    final authCtrl = Get.find<AuthController>();
+    if (!authCtrl.ensureLoggedIn(message: 'Login required to view rooms')) {
+      return;
+    }
     final searchCtrl = Get.find<AppSearchController>();
     final hotelCtrl = Get.find<HotelController>();
     final now = DateTime.now();

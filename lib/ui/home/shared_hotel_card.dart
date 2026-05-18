@@ -8,8 +8,10 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:get/get.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/wishlist_controller.dart';
 import 'package:royalcontinent/models/batch_hotels_model.dart';
+import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
 class SharedHotelCard extends StatefulWidget {
@@ -359,6 +361,10 @@ class _WishlistButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () async {
+        final authCtrl = Get.find<AuthController>();
+        if (!authCtrl.ensureLoggedIn(message: 'Login required to add to wishlist')) {
+          return;
+        }
         final w = Get.find<WishlistController>();
         if (w.isInWishlist(hotelId)) {
           await w.removeFromWishlist(hotelId);

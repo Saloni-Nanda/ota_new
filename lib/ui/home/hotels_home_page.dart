@@ -85,7 +85,9 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
   @override
   void initState() {
     super.initState();
-    _wishlistCtrl.fetchWishlist();
+    if (_authCtrl.isLoggedIn.value) {
+      _wishlistCtrl.fetchWishlist();
+    }
 
     // Initial fetch uses controller defaults.
     // (Search bar will filter home list without navigating.)
@@ -355,31 +357,44 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment:  MainAxisAlignment.spaceBetween,
           children: [
-            Obx(() {
-              final greeting = _authCtrl.greetingName;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Hello, $greeting',
-                      style: const TextStyle(
-                          fontSize: 13,
-                          color:    AppColors.textMuted,
-                          fontWeight: FontWeight.w400)),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Book your\nperfect stay',
-                    style: TextStyle(
-                      fontSize:      26,
-                      fontWeight:    FontWeight.w700,
-                      color:         AppColors.textDark,
-                      height:        1.2,
-                      letterSpacing: -0.5,
+            Expanded(
+              child: Obx(() {
+                final greeting = _authCtrl.greetingName;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Hello, $greeting',
+                        style: const TextStyle(
+                            fontSize: 13,
+                            color:    AppColors.textMuted,
+                            fontWeight: FontWeight.w400)),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Book your\nperfect stay',
+                      style: TextStyle(
+                        fontSize:      26,
+                        fontWeight:    FontWeight.w700,
+                        color:         AppColors.textDark,
+                        height:        1.2,
+                        letterSpacing: -0.5,
+                      ),
                     ),
-                  ),
+                  ],
+                );
+              }),
+            ),
+            Obx(() {
+              if (_authCtrl.isLoggedIn.value) {
+                return const _WishlistButton();
+              }
+              return Row(
+                children: const [
+                  _LoginButton(),
+                  SizedBox(width: 10),
+                  _WishlistButton(),
                 ],
               );
             }),
-            const _WishlistButton(),
           ],
         ),
       ),
@@ -731,7 +746,45 @@ class _LocationCardState extends State<_LocationCard> {
     );
   }
 }
+class _LoginButton extends StatelessWidget {
+  const _LoginButton();
 
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Get.toNamed(AppRoutes.login),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withOpacity(0.18),
+              blurRadius: 12,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: const [
+            Icon(Icons.login, size: 18, color: Colors.white),
+            SizedBox(width: 8),
+            Text(
+              'Login',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 // ── Wishlist button ───────────────────────────────────────────────────────────
 class _WishlistButton extends StatelessWidget {
   const _WishlistButton();
@@ -740,7 +793,13 @@ class _WishlistButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final wishlistCtrl = Get.find<WishlistController>();
     return GestureDetector(
-      onTap: () => Get.toNamed(AppRoutes.wishlist),
+      onTap: () {
+        final authCtrl = Get.find<AuthController>();
+        if (!authCtrl.ensureLoggedIn(message: 'Login required to view wishlist')) {
+          return;
+        }
+        Get.toNamed(AppRoutes.wishlist);
+      },
       child: Obx(() {
         final hasItems = wishlistCtrl.wishlistItems.isNotEmpty;
         return Stack(

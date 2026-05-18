@@ -1452,7 +1452,74 @@ class ApiController extends GetxController {
     }
   }
 
+  /// Send OTP to email for password reset.
+  Future<Map<String, dynamic>> sendOtp({required String email}) async {
+    try {
+      final url = _buildUrl('/ota/users/send-otp');
+      
+      final response = await http
+          .post(
+            Uri.parse(url),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'email': email}),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final decoded = json.decode(response.body);
+
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          decoded['success'] == true) {
+        return {'success': true, 'data': decoded['data'], 'message': decoded['message']};
+      }
+
+      return {
+        'success': false,
+        'error': decoded['message'] ?? 'Failed to send OTP',
+      };
+    } catch (e) {
+      return {'success': false, 'error': 'Error: $e'};
+    }
+  }
+
+  /// Verify OTP and set new password.
+  Future<Map<String, dynamic>> verifyOtp({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    try {
+      final url = _buildUrl('/ota/users/verify-otp');
+
+      final response = await http
+          .post(
+            Uri.parse(url),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'email': email,
+              'otp': otp,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final decoded = json.decode(response.body);
+
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          decoded['success'] == true) {
+        return {'success': true, 'data': decoded['data'], 'message': decoded['message']};
+      }
+
+      return {
+        'success': false,
+        'error': decoded['message'] ?? 'Failed to verify OTP',
+      };
+    } catch (e) {
+      return {'success': false, 'error': 'Error: $e'};
+    }
+  }
+
   /// Fetch authenticated user details.
+
   ///
   /// Uses the legacy `/ota/users` endpoint first and falls back to `/users`
   /// if the first endpoint is unavailable.

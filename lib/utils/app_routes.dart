@@ -6,6 +6,7 @@ import 'package:royalcontinent/ui/home/hotel_details_page.dart';
 import 'package:royalcontinent/ui/auth/splash_page.dart';
 import 'package:royalcontinent/ui/auth/login_page.dart';
 import 'package:royalcontinent/ui/auth/register_page.dart';
+import 'package:royalcontinent/ui/auth/forgot_password_page.dart';
 import 'package:royalcontinent/ui/main_navigation_page.dart';
 import 'package:royalcontinent/ui/rooms/room_screen.dart';
 import 'package:royalcontinent/ui/rooms/room_details_screen.dart';
@@ -20,6 +21,7 @@ class AppRoutes {
   static const splash = '/splash';
   static const login = '/login';
   static const register = '/register';
+  static const forgotPassword = '/forgot-password';
   static const main = '/main';
 
   static final routes = [
@@ -32,6 +34,7 @@ class AppRoutes {
     GetPage(name: splash, page: () => const SplashPage()),
     GetPage(name: login, page: () => const LoginPage()),
     GetPage(name: register, page: () => const RegisterPage()),
+    GetPage(name: forgotPassword, page: () => const ForgotPasswordPage()),
     GetPage(name: main, page: () => const MainNavigationPage()),
   ];
 }
