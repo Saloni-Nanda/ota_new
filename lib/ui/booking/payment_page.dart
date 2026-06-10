@@ -2234,15 +2234,11 @@ date: _formatDate(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () {
-                    Navigator.pop(context);
-                    // Get.offAllNamed(
-                    //   '/bookingdetails',
-                    //   arguments: {
-                    //     'bookingCode': bookingCode,
-                    //     'propertyCode': propertyCode,
-                    //     'tab': 1,
-                    //   },
-                    // );
+                    //Navigator.pop(context);
+                    Get.offAllNamed(
+                      '/main',
+                      
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -2253,7 +2249,7 @@ date: _formatDate(
                     ),
                   ),
                   child: const Text(
-                    'VIEW MY RESERVATION',
+                    'Explore other Properties',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,

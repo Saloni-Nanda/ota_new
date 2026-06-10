@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
-import 'package:royalcontinent/ui/booking/my_bookings_page.dart';
 import 'package:royalcontinent/ui/booking/reservations_page.dart';
 import 'package:royalcontinent/ui/notifications/notifications.dart';
 import 'package:royalcontinent/utils/app_routes.dart';

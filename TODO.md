@@ -1,11 +1,8 @@
-# TODO
-
-## Implement shared hotel search behavior across pages
-- [ ] Update `lib/ui/home/hotels_list_page.dart` to use the shared `HotelSearchBar` everywhere:
-  - [ ] Provide `onGetSuggestions` (calls API autocomplete cities)
-  - [ ] Provide `onGetLatest` (shows recent searches for list page)
-  - [ ] On submit + suggestion tap: save searched city to list-page latest searches (`fromHomePage:false`)
-  - [ ] Update `_cityFilter` and `_filters.city` when user searches a different city (remove “fixed city”)
-  - [ ] Ensure filter sheet apply/clear still behaves correctly with city filter.
-- [ ] Run `flutter analyze` and perform a quick manual test of city switching + recent search dropdown.
+- [ ] Implement redirect-after-login:
+  - [ ] Add redirectRoute (and optional redirectArgs) to AuthController
+  - [ ] Update ensureLoggedIn to accept/store target route + args
+  - [ ] Update LoginPage: on successful login, navigate back to stored route (or main default)
+  - [ ] Update protected call sites to pass the correct redirect target (route + args)
+  - [ ] Run `flutter analyze` and fix any compile issues
+  - [ ] Smoke-test: protected page → login → returns to protected page
 

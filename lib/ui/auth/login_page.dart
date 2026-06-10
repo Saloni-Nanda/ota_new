@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
-import 'package:royalcontinent/ui/home/hotels_home_page.dart';
+
 import 'package:royalcontinent/utils/app_dialog.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_snackbar.dart';
@@ -41,8 +41,21 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     if (success) {
-      AppSnackbar.success('Welcome back!');
-      Get.offAllNamed(AppRoutes.main);
+      AppSnackbar.success('Welcome back to Revchill-Go.');
+
+      final redirectRoute = _authCtrl.redirectRoute.value;
+      final redirectArgs = _authCtrl.redirectArgs.value;
+
+      // Clear after use so a future login doesn't unexpectedly redirect.
+      _authCtrl.setRedirect(route: null, args: null);
+
+      if (redirectRoute != null && redirectRoute.isNotEmpty) {
+        // Build a proper back stack: main → destination
+  Get.offAllNamed(AppRoutes.main);          // clear stack, land on main
+  Get.toNamed(redirectRoute, arguments: redirectArgs); // push destination on top
+      } else {
+        Get.offAllNamed(AppRoutes.main);
+      }
     } else {
       final msg = _authCtrl.error.value.isNotEmpty
           ? _authCtrl.error.value

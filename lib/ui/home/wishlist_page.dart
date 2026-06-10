@@ -18,8 +18,12 @@ class WishlistPage extends StatelessWidget {
     final authCtrl = Get.find<AuthController>();
     if (!authCtrl.isLoggedIn.value) {
       Future.microtask(() {
-        AppSnackbar.info('Please log in to view wishlist');
-        Get.offNamed(AppRoutes.login);
+       Future.microtask(() {
+  AuthController.to.ensureLoggedIn(
+    message: 'Please log in to view wishlist',
+    redirectTo: AppRoutes.wishlist,
+  );
+});
       });
       return const Scaffold(body: SizedBox.shrink());
     }

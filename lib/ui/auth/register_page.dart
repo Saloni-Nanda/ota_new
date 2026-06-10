@@ -20,11 +20,9 @@ class _RegisterPageState extends State<RegisterPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  final _mobileController = TextEditingController();
 
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
-  bool _promotionalEmailEnabled = true;
   String? _bannerError;
 
   final AuthController _authCtrl = Get.find<AuthController>();
@@ -36,8 +34,45 @@ class _RegisterPageState extends State<RegisterPage> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
-    _mobileController.dispose();
     super.dispose();
+  }
+
+  // Password validation rules:
+  // 1. Minimum 8 characters
+  // 2. At least one uppercase letter
+  // 3. At least one number
+  // 4. At least one special character from: ! @ # $ &
+  // 5. No other special characters allowed (only letters, numbers, and ! @ # $ &)
+  String? _validatePassword(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Please enter a password';
+    }
+
+    if (value.length < 8) {
+      return 'Password must be at least 8 characters';
+    }
+
+    // Check for at least one uppercase letter
+    if (!value.contains(RegExp(r'[A-Z]'))) {
+      return 'Password must contain at least one uppercase letter';
+    }
+
+    // Check for at least one number
+    if (!value.contains(RegExp(r'[0-9]'))) {
+      return 'Password must contain at least one number';
+    }
+
+    // Check for at least one allowed special character (! @ # $ &)
+    if (!value.contains(RegExp(r'[!@#$&]'))) {
+      return 'Password must contain at least one special character (! @ # \$ &)';
+    }
+
+    // Check for any disallowed characters (anything other than letters, numbers, and ! @ # $ &)
+    if (value.contains(RegExp(r'[^a-zA-Z0-9!@#$&]'))) {
+      return 'Only ! @ # \$ & are allowed as special characters';
+    }
+
+    return null;
   }
 
   Future<void> _register() async {
@@ -45,40 +80,24 @@ class _RegisterPageState extends State<RegisterPage> {
 
     if (!_formKey.currentState!.validate()) return;
 
-    if (_passwordController.text != _confirmPasswordController.text) {
-      setState(() => _bannerError = 'Passwords do not match. Please try again.');
-      AppSnackbar.warning('Passwords do not match');
-      return;
-    }
-
     final success = await _authCtrl.register(
       firstName: _firstNameController.text.trim(),
       lastName: _lastNameController.text.trim(),
       email: _emailController.text.trim(),
       password: _passwordController.text,
-      mobilePhone: _mobileController.text.trim(),
-      promotionalEmailEnabled: _promotionalEmailEnabled,
     );
 
     if (success) {
-      AppDialog.showSuccess(
-        'Your account has been created. Please sign in to continue.',
-        title: 'Account created!',
-        confirmLabel: 'Sign In',
-        onConfirm: () => Get.offNamed(AppRoutes.login),
-      );
+      AppSnackbar.success('Account created successfully! Please sign in to continue.');
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        Get.offNamed(AppRoutes.login);
+      });
     } else {
       final msg = _authCtrl.error.value.isNotEmpty
           ? _authCtrl.error.value
           : 'Registration failed. Please try again.';
 
       setState(() => _bannerError = msg);
-
-      AppDialog.showError(
-        msg,
-        title: 'Registration failed',
-        onRetry: _register,
-      );
     }
   }
 
@@ -175,9 +194,31 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               const SizedBox(height: 28),
 
-              // Inline error banner
+              // Inline error banner for API errors
               if (_bannerError != null) ...[
-                AppDialog.errorBanner(_bannerError!),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFEE2E2)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline, color: Color(0xFFDC2626), size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _bannerError!,
+                          style: const TextStyle(
+                            color: Color(0xFF991B1B),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 16),
               ],
 
@@ -198,12 +239,15 @@ class _RegisterPageState extends State<RegisterPage> {
                               TextFormField(
                                 controller: _firstNameController,
                                 textCapitalization: TextCapitalization.words,
+                                onChanged: (_) {
+                                  if (_bannerError != null) setState(() => _bannerError = null);
+                                },
                                 decoration: _fieldDecoration(
                                   hint: 'First name',
                                   prefixIconData: Icons.person_outline_rounded,
                                 ),
                                 validator: (v) =>
-                                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                                    (v == null || v.trim().isEmpty) ? 'First name is required' : null,
                               ),
                             ],
                           ),
@@ -218,12 +262,15 @@ class _RegisterPageState extends State<RegisterPage> {
                               TextFormField(
                                 controller: _lastNameController,
                                 textCapitalization: TextCapitalization.words,
+                                onChanged: (_) {
+                                  if (_bannerError != null) setState(() => _bannerError = null);
+                                },
                                 decoration: _fieldDecoration(
                                   hint: 'Last name',
                                   prefixIconData: Icons.person_outline_rounded,
                                 ),
                                 validator: (v) =>
-                                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                                    (v == null || v.trim().isEmpty) ? 'Last name is required' : null,
                               ),
                             ],
                           ),
@@ -257,53 +304,87 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Mobile
-                    _fieldLabel('Mobile Phone'),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _mobileController,
-                      keyboardType: TextInputType.phone,
-                      decoration: _fieldDecoration(
-                        hint: '+1 234 567 8900',
-                        prefixIconData: Icons.phone_outlined,
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) {
-                          return 'Please enter your mobile number';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Password
+                    // Password with validation
                     _fieldLabel('Password'),
                     const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      decoration: _fieldDecoration(
-                        hint: 'Create a password',
-                        prefixIconData: Icons.lock_outline_rounded,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            color: AppColors.textMuted,
-                            size: 20,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          onChanged: (_) {
+                            if (_bannerError != null) setState(() => _bannerError = null);
+                            if (_confirmPasswordController.text.isNotEmpty) {
+                              _formKey.currentState?.validate();
+                            }
+                          },
+                          decoration: _fieldDecoration(
+                            hint: 'Create a password',
+                            prefixIconData: Icons.lock_outline_rounded,
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                color: AppColors.textMuted,
+                                size: 20,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _obscurePassword = !_obscurePassword),
+                            ),
                           ),
-                          onPressed: () =>
-                              setState(() => _obscurePassword = !_obscurePassword),
+                          validator: _validatePassword,
                         ),
-                      ),
-                      validator: (v) {
-                        if (v == null || v.isEmpty) return 'Please enter a password';
-                        if (v.length < 6) {
-                          return 'Password must be at least 6 characters';
-                        }
-                        return null;
-                      },
+                        const SizedBox(height: 10),
+                        // Password requirements hint
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Password requirements:',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                '• Minimum 8 characters',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                '• At least one uppercase letter (A-Z)',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                '• At least one number (0-9)',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                '• At least one special character: ! @ # \$ &',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                '• No other special characters allowed',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 20),
 
@@ -313,6 +394,9 @@ class _RegisterPageState extends State<RegisterPage> {
                     TextFormField(
                       controller: _confirmPasswordController,
                       obscureText: _obscureConfirm,
+                      onChanged: (_) {
+                        if (_bannerError != null) setState(() => _bannerError = null);
+                      },
                       decoration: _fieldDecoration(
                         hint: 'Confirm your password',
                         prefixIconData: Icons.lock_outline_rounded,
@@ -337,36 +421,6 @@ class _RegisterPageState extends State<RegisterPage> {
                         }
                         return null;
                       },
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Promotional email checkbox
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Checkbox(
-                            value: _promotionalEmailEnabled,
-                            onChanged: (v) =>
-                                setState(() => _promotionalEmailEnabled = v ?? true),
-                            activeColor: AppColors.primary,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'I agree to receive promotional emails',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                     const SizedBox(height: 32),
 

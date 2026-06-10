@@ -6,6 +6,7 @@ import 'package:royalcontinent/controllers/hotel_controller.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/controllers/search_controller.dart';
 import 'package:royalcontinent/models/batch_hotels_model.dart';
+import 'package:royalcontinent/ui/spa/spa_list_page.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 import 'package:share_plus/share_plus.dart';
@@ -22,7 +23,6 @@ class HotelDetailsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final args = Get.arguments;
 
-    // Route arguments are not always strongly typed.
     final BatchHotelProperty hotel = args is BatchHotelProperty
         ? args
         : (args is Map<String, dynamic>
@@ -95,12 +95,13 @@ class _HeroSliverAppBar extends StatelessWidget {
     final lng = hotel.address.longitude;
 
     final text = 'Check out ${hotel.propertyName} (${hotel.fullAddress})';
-    
-    // Multiple map options
-    final googleMapsUrl = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
-    final appleMapsUrl = 'https://maps.apple.com/?ll=$lat,$lng&q=${hotel.propertyName.replaceAll(' ', '+')}';
+
+    final googleMapsUrl =
+        'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
+    final appleMapsUrl =
+        'https://maps.apple.com/?ll=$lat,$lng&q=${hotel.propertyName.replaceAll(' ', '+')}';
     final wazeUrl = 'https://www.waze.com/ul?ll=$lat,$lng&navigate=yes';
-    
+
     final shareText = '''$text
 
 📍 Google Maps: $googleMapsUrl
@@ -113,28 +114,21 @@ class _HeroSliverAppBar extends StatelessWidget {
 ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' : hotel.description}''';
 
     try {
-      // Try to share with image if available
       if (hotel.heroImageUrl != null && !kIsWeb) {
         try {
           final imageFile = await _downloadImage(hotel.heroImageUrl!);
           if (imageFile != null) {
-            await Share.shareXFiles(
-              [XFile(imageFile.path)],
-              text: shareText,
-            );
+            await Share.shareXFiles([XFile(imageFile.path)], text: shareText);
           } else {
             await Share.share(shareText);
           }
         } catch (e) {
-          // Fallback to text-only share
           await Share.share(shareText);
         }
       } else {
         await Share.share(shareText);
       }
-    } catch (_) {
-      // ignore
-    }
+    } catch (_) {}
   }
 
   Future<File?> _downloadImage(String imageUrl) async {
@@ -143,9 +137,9 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
       final response = await client.get(Uri.parse(imageUrl));
       if (response.statusCode == 200) {
         final directory = await getTemporaryDirectory();
-        final fileName = 'hotel_share_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        final fileName =
+            'hotel_share_${DateTime.now().millisecondsSinceEpoch}.jpg';
         final file = File('${directory.path}/$fileName');
-        // Fixed: Use response.bodyBytes instead of response.body
         await file.writeAsBytes(response.bodyBytes);
         client.close();
         return file;
@@ -180,7 +174,6 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
                         Container(color: AppColors.primary.withOpacity(0.6)),
                   )
                 : Container(color: AppColors.primary.withOpacity(0.6)),
-
             Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -195,7 +188,6 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
                 ),
               ),
             ),
-
             SafeArea(
               child: Padding(
                 padding:
@@ -204,18 +196,14 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _NavBtn(
-                      icon: Icons.arrow_back_rounded,
-                      onTap: () => Get.back(),
-                    ),
+                        icon: Icons.arrow_back_rounded,
+                        onTap: () => Get.back()),
                     _NavBtn(
-                      icon: Icons.share_rounded,
-                      onTap: _shareHotel,
-                    ),
+                        icon: Icons.share_rounded, onTap: _shareHotel),
                   ],
                 ),
               ),
             ),
-
             Positioned(
               bottom: 20,
               left: 20,
@@ -227,15 +215,12 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
                     Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: AppColors.secondary.withOpacity(0.20),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: AppColors.secondary.withOpacity(0.45),
-                        ),
+                            color: AppColors.secondary.withOpacity(0.45)),
                       ),
                       child: Text(
                         hotel.propertyType!.toUpperCase(),
@@ -247,7 +232,6 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
                         ),
                       ),
                     ),
-
                   Text(
                     hotel.propertyName,
                     style: const TextStyle(
@@ -258,24 +242,19 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
                       letterSpacing: -0.5,
                     ),
                   ),
-
                   const SizedBox(height: 6),
-
                   Row(
                     children: [
-                      Icon(
-                        Icons.location_on_rounded,
-                        size: 13,
-                        color: AppColors.secondary.withOpacity(0.85),
-                      ),
+                      Icon(Icons.location_on_rounded,
+                          size: 13,
+                          color: AppColors.secondary.withOpacity(0.85)),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           hotel.fullAddress,
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.65),
-                            fontSize: 12.5,
-                          ),
+                              color: Colors.white.withOpacity(0.65),
+                              fontSize: 12.5),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -288,10 +267,9 @@ ${hotel.description.length > 200 ? '${hotel.description.substring(0, 200)}...' :
                         Text(
                           hotel.starRating.toString(),
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700),
                         ),
                       ],
                     ],
@@ -353,29 +331,14 @@ class _SectionLabel extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                height: 3,
-                width: 30,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                ),
-              ),
+              Container(height: 3, width: 30,
+                  decoration: BoxDecoration(color: AppColors.primary)),
               const SizedBox(width: 3),
-              Container(
-                height: 3,
-                width: 20,
-                decoration: BoxDecoration(
-                  color: AppColors.secondary,
-                ),
-              ),
+              Container(height: 3, width: 20,
+                  decoration: BoxDecoration(color: AppColors.secondary)),
               const SizedBox(width: 3),
-              Container(
-                height: 3,
-                width: 10,
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                ),
-              ),
+              Container(height: 3, width: 10,
+                  decoration: BoxDecoration(color: Colors.black)),
             ],
           ),
         ],
@@ -402,10 +365,7 @@ class _AboutCard extends StatelessWidget {
         child: Text(
           text,
           style: TextStyle(
-            fontSize: 13.5,
-            color: AppColors.textMuted,
-            height: 1.75,
-          ),
+              fontSize: 13.5, color: AppColors.textMuted, height: 1.75),
         ),
       ),
     );
@@ -425,24 +385,20 @@ class _AmenitiesWrap extends StatelessWidget {
         runSpacing: 8,
         children: amenities
             .map((a) => Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 7,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
                     color: AppColors.primary.withOpacity(0.06),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: AppColors.primary.withOpacity(0.15),
-                    ),
+                        color: AppColors.primary.withOpacity(0.15)),
                   ),
                   child: Text(
                     a.name,
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary),
                   ),
                 ))
             .toList(),
@@ -463,8 +419,7 @@ class _LocationCard extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -474,9 +429,8 @@ class _LocationCard extends StatelessWidget {
               height: 4,
               margin: const EdgeInsets.symmetric(vertical: 12),
               decoration: BoxDecoration(
-                color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(2),
-              ),
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2)),
             ),
             ListTile(
               leading: const Icon(Icons.map, color: Color(0xFF4285F4)),
@@ -487,7 +441,7 @@ class _LocationCard extends StatelessWidget {
                 _launchGoogleMaps(lat, lng);
               },
             ),
-            if (!Platform.isAndroid) // Apple Maps is available on iOS
+            if (!Platform.isAndroid)
               ListTile(
                 leading: const Icon(Icons.map, color: Color(0xFF34A853)),
                 title: const Text('Apple Maps'),
@@ -498,7 +452,8 @@ class _LocationCard extends StatelessWidget {
                 },
               ),
             ListTile(
-              leading: const Icon(Icons.directions_car, color: Color(0xFF33C3FF)),
+              leading:
+                  const Icon(Icons.directions_car, color: Color(0xFF33C3FF)),
               title: const Text('Waze'),
               subtitle: const Text('Navigate with Waze'),
               onTap: () {
@@ -514,25 +469,26 @@ class _LocationCard extends StatelessWidget {
   }
 
   Future<void> _launchGoogleMaps(double lat, double lng) async {
-    final url = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
-    final uri = Uri.parse(url);
+    final uri = Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=$lat,$lng');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
-  Future<void> _launchAppleMaps(double lat, double lng, String name) async {
+  Future<void> _launchAppleMaps(
+      double lat, double lng, String name) async {
     final encodedName = name.replaceAll(' ', '+');
-    final url = 'https://maps.apple.com/?ll=$lat,$lng&q=$encodedName';
-    final uri = Uri.parse(url);
+    final uri =
+        Uri.parse('https://maps.apple.com/?ll=$lat,$lng&q=$encodedName');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
   Future<void> _launchWaze(double lat, double lng) async {
-    final url = 'https://www.waze.com/ul?ll=$lat,$lng&navigate=yes';
-    final uri = Uri.parse(url);
+    final uri =
+        Uri.parse('https://www.waze.com/ul?ll=$lat,$lng&navigate=yes');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -555,11 +511,10 @@ class _LocationCard extends StatelessWidget {
             Text(
               hotel.fullAddress,
               style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textDark,
-                height: 1.5,
-              ),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textDark,
+                  height: 1.5),
             ),
             const SizedBox(height: 10),
             Row(
@@ -571,9 +526,7 @@ class _LocationCard extends StatelessWidget {
                   'Lat ${hotel.address.latitude.toStringAsFixed(4)},  '
                   'Lng ${hotel.address.longitude.toStringAsFixed(4)}',
                   style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textMuted,
-                  ),
+                      fontSize: 12.5, color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -589,8 +542,7 @@ class _LocationCard extends StatelessWidget {
                         color: AppColors.primary.withOpacity(0.05),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: AppColors.primary.withOpacity(0.15),
-                        ),
+                            color: AppColors.primary.withOpacity(0.15)),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -598,14 +550,11 @@ class _LocationCard extends StatelessWidget {
                           Icon(Icons.map_rounded,
                               color: AppColors.secondary, size: 17),
                           const SizedBox(width: 8),
-                          Text(
-                            'Open in Maps',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
-                            ),
-                          ),
+                          Text('Open in Maps',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary)),
                         ],
                       ),
                     ),
@@ -615,17 +564,14 @@ class _LocationCard extends StatelessWidget {
                 Expanded(
                   child: GestureDetector(
                     onTap: () => _launchGoogleMaps(
-                      hotel.address.latitude,
-                      hotel.address.longitude,
-                    ),
+                        hotel.address.latitude, hotel.address.longitude),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       decoration: BoxDecoration(
                         color: Colors.green.withOpacity(0.05),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: Colors.green.withOpacity(0.15),
-                        ),
+                            color: Colors.green.withOpacity(0.15)),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -633,14 +579,11 @@ class _LocationCard extends StatelessWidget {
                           Icon(Icons.directions_car,
                               color: Colors.green[700], size: 17),
                           const SizedBox(width: 8),
-                          Text(
-                            'Directions',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.green[700],
-                            ),
-                          ),
+                          Text('Directions',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.green[700])),
                         ],
                       ),
                     ),
@@ -655,6 +598,8 @@ class _LocationCard extends StatelessWidget {
   }
 }
 
+// ── Reserve Button ────────────────────────────────────────────────────────────
+
 class _ReserveButton extends StatefulWidget {
   final BatchHotelProperty hotel;
   const _ReserveButton({required this.hotel});
@@ -664,25 +609,25 @@ class _ReserveButton extends StatefulWidget {
 }
 
 class _ReserveButtonState extends State<_ReserveButton> {
-  bool _pressed = false;
+  bool _roomsPressed = false;
+  bool _spaPressed = false;
 
   void _onExplore() {
     final authCtrl = Get.find<AuthController>();
-    if (!authCtrl.ensureLoggedIn(message: 'Login required to view rooms')) {
-      return;
-    }
+    if (!authCtrl.ensureLoggedIn(
+      message: 'Login required to view rooms',
+      redirectTo: AppRoutes.hotelDetails,
+      args: widget.hotel,
+    )) return;
+
     final searchCtrl = Get.find<AppSearchController>();
     final now = DateTime.now();
     searchCtrl.updateSearchPayload({
       'propertyCode': widget.hotel.propertyCode,
-      'startDate': now
-          .add(const Duration(days: 1))
-          .toIso8601String()
-          .split('T')[0],
-      'endDate': now
-          .add(const Duration(days: 2))
-          .toIso8601String()
-          .split('T')[0],
+      'startDate':
+          now.add(const Duration(days: 1)).toIso8601String().split('T')[0],
+      'endDate':
+          now.add(const Duration(days: 2)).toIso8601String().split('T')[0],
       'guests': {
         'adults': 1,
         'children': 0,
@@ -704,54 +649,175 @@ class _ReserveButtonState extends State<_ReserveButton> {
     Get.toNamed(AppRoutes.rooms);
   }
 
+  void _onExploreSpa() {
+    Get.to(() => const SpaListPage(), arguments: {
+      'propertyCode': widget.hotel.propertyCode,
+      'propertyName': widget.hotel.propertyName,
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) {
-          setState(() => _pressed = false);
-          _onExplore();
-        },
-        onTapCancel: () => setState(() => _pressed = false),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 110),
-          height: 58,
-          decoration: BoxDecoration(
-            color: _pressed ? AppColors.primary.withOpacity(0.88) : AppColors.primary,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: _pressed
-                ? []
-                : [
-                    BoxShadow(
-                      color: AppColors.primary.withOpacity(0.32),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.calendar_month_rounded,
-                  color: AppColors.secondary, size: 20),
-              const SizedBox(width: 10),
-              const Text(
-                'Explore Rooms',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.2,
+      child: Row(
+        children: [
+          // ── Explore Rooms ──────────────────────────────────────────────────
+          Expanded(
+            child: GestureDetector(
+              onTapDown: (_) => setState(() => _roomsPressed = true),
+              onTapUp: (_) {
+                setState(() => _roomsPressed = false);
+                _onExplore();
+              },
+              onTapCancel: () => setState(() => _roomsPressed = false),
+              child: AnimatedScale(
+                scale: _roomsPressed ? 0.97 : 1.0,
+                duration: const Duration(milliseconds: 110),
+                child: Container(
+                  height: 68,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: _roomsPressed
+                        ? AppColors.primary.withOpacity(0.88)
+                        : AppColors.primary,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: _roomsPressed
+                        ? []
+                        : [
+                            BoxShadow(
+                              color: AppColors.primary.withOpacity(0.30),
+                              blurRadius: 18,
+                              offset: const Offset(0, 7),
+                            ),
+                          ],
+                  ),
+                  child: Row(
+                    children: [
+                      // Icon box
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.bed_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      // Text
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                           
+                            const Text(
+                              'Explore Rooms',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white.withOpacity(0.45),
+                        size: 20,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
-              const Icon(Icons.arrow_forward_rounded,
-                  color: Colors.white54, size: 18),
-            ],
+            ),
           ),
-        ),
+
+          const SizedBox(width: 12),
+
+          // ── Explore Spa ────────────────────────────────────────────────────
+          Expanded(
+            child: GestureDetector(
+              onTapDown: (_) => setState(() => _spaPressed = true),
+              onTapUp: (_) {
+                setState(() => _spaPressed = false);
+                _onExploreSpa();
+              },
+              onTapCancel: () => setState(() => _spaPressed = false),
+              child: AnimatedScale(
+                scale: _spaPressed ? 0.97 : 1.0,
+                duration: const Duration(milliseconds: 110),
+                child: Container(
+                  height: 68,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: _spaPressed
+                        ? AppColors.secondary.withOpacity(0.88)
+                        : AppColors.secondary,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: _spaPressed
+                        ? []
+                        : [
+                            BoxShadow(
+                              color: AppColors.secondary.withOpacity(0.30),
+                              blurRadius: 18,
+                              offset: const Offset(0, 7),
+                            ),
+                          ],
+                  ),
+                  child: Row(
+                    children: [
+                      // Icon box
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.spa_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      // Text
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                          
+                            const Text(
+                              'Explore Spa',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white.withOpacity(0.45),
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

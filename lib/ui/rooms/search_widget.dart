@@ -1,3 +1,4 @@
+import 'package:royalcontinent/controllers/api_controller.dart';
 import 'package:royalcontinent/data/hotels_data.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -49,6 +50,9 @@ class _SearchWidgetState extends State<SearchWidget>
   String hotelName = '';
   bool _showGuestDetails = false;
   bool _showFullSearch = false;
+  final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _calendarSectionKey = GlobalKey();
+  final GlobalKey _guestSectionKey = GlobalKey();
   late HotelController hotelCtrl;
   int selectedHotelIndex = 0;
   List<dynamic> childHotels = [];
@@ -69,6 +73,39 @@ class _SearchWidgetState extends State<SearchWidget>
   int get totalGuests => totalAdults + totalChildren;
   int get remainingSlots => (4 * rooms) - totalGuests;
   int get totalNights => checkOut.difference(checkIn).inDays;
+
+  Map<String, double> _calendarPrices = {};
+  String _calendarCurrency = 'INR';
+  bool _loadingPrices = false;
+
+  Future<void> _fetchCalendarPrices() async {
+    final code = _effectivePropertyCode;
+    if (code.isEmpty) return;
+
+    final today = DateTime.now();
+    final start =
+        '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    final end3m = DateTime(today.year, today.month + 3, today.day);
+    final end =
+        '${end3m.year}-${end3m.month.toString().padLeft(2, '0')}-${end3m.day.toString().padLeft(2, '0')}';
+
+    setState(() => _loadingPrices = true);
+
+    final result = await Get.find<ApiController>().fetchCalendarPrices(
+      propertyCode: code,
+      startDate: start,
+      endDate: end,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _loadingPrices = false;
+      if (result['success'] == true) {
+        _calendarPrices = Map<String, double>.from(result['data'] ?? {});
+        _calendarCurrency = result['currencyCode'] ?? 'INR';
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -116,6 +153,7 @@ class _SearchWidgetState extends State<SearchWidget>
     _panelCtrl.dispose();
     _shimmerCtrl.dispose();
     _calPageCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
@@ -137,18 +175,22 @@ class _SearchWidgetState extends State<SearchWidget>
     }
 
     // Convert typed HotelData list to raw maps for this widget
-    final List<Map<String, dynamic>> rawHotels = hotels.map<Map<String, dynamic>>((h) => {
-      'id': h.id,
-      'code': h.code,
-      'name': h.name,
-      'config': <String, dynamic>{
-        'branding': <String, dynamic>{
-          'logo': h.logoUrl,
-          'primaryColor': h.primaryColor,
-          'secondaryColor': h.secondaryColor,
-        },
-      },
-    }).toList();
+    final List<Map<String, dynamic>> rawHotels = hotels
+        .map<Map<String, dynamic>>(
+          (h) => {
+            'id': h.id,
+            'code': h.code,
+            'name': h.name,
+            'config': <String, dynamic>{
+              'branding': <String, dynamic>{
+                'logo': h.logoUrl,
+                'primaryColor': h.primaryColor,
+                'secondaryColor': h.secondaryColor,
+              },
+            },
+          },
+        )
+        .toList();
 
     setState(() {
       childHotels = rawHotels;
@@ -331,6 +373,42 @@ class _SearchWidgetState extends State<SearchWidget>
   void _togglePanel() {
     setState(() => _showFullSearch = !_showFullSearch);
     _showFullSearch ? _panelCtrl.forward() : _panelCtrl.reverse();
+    if (_showFullSearch && _calendarPrices.isEmpty) {
+      _fetchCalendarPrices();
+    }
+  }
+
+  void _openPanelToSection(GlobalKey key, {bool expandGuestDetails = false}) {
+    final wasOpen = _showFullSearch;
+
+    if (!_showFullSearch) {
+      setState(() => _showFullSearch = true);
+      _panelCtrl.forward();
+      if (_calendarPrices.isEmpty) _fetchCalendarPrices();
+    }
+
+    if (expandGuestDetails && !_showGuestDetails) {
+      setState(() => _showGuestDetails = true);
+    }
+
+    // If panel was already open, scroll immediately.
+    // If just opened, wait for the open animation to finish first.
+    final delay = wasOpen
+        ? Duration.zero
+        : const Duration(milliseconds: 420);
+
+    Future.delayed(delay, () {
+      if (!mounted) return;
+      final ctx = key.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeInOut,
+        alignment: 0.12,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+      );
+    });
   }
 
   // ── helpers ──────────────────────────────────
@@ -375,6 +453,30 @@ class _SearchWidgetState extends State<SearchWidget>
     return ((leadingBlanks + daysInMonth) / 7.0).ceil();
   }
 
+  String _formatPrice(double price) {
+    final currency = _calendarCurrency;
+    String symbol = '';
+    
+    switch (currency) {
+      case 'INR':
+        symbol = 'INR';
+        break;
+      case 'USD':
+        symbol = 'USD';
+        break;
+      
+      default:
+        symbol = '$currency ';
+    }
+    
+    // Format the price
+   if (price == price.toInt()) {
+      return '$symbol${price.toInt()}';
+    } else {
+      return '$symbol${price.toStringAsFixed(0)}';
+    }
+  }
+
   // ─────────────────────────────────────────────
   //  BUILD
   // ─────────────────────────────────────────────
@@ -383,6 +485,7 @@ class _SearchWidgetState extends State<SearchWidget>
     return Container(
       color: Colors.white,
       child: SingleChildScrollView(
+        controller: _scrollCtrl,
         physics: const ClampingScrollPhysics(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -477,6 +580,7 @@ class _SearchWidgetState extends State<SearchWidget>
                       value:
                           '${_mon(checkIn.month)} ${checkIn.day}  —  ${_mon(checkOut.month)} ${checkOut.day}',
                       icon: Icons.date_range_rounded,
+                      onTap: () => _openPanelToSection(_calendarSectionKey),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -485,6 +589,7 @@ class _SearchWidgetState extends State<SearchWidget>
                     value: '$totalNights',
                     icon: Icons.nightlight_round,
                     fixedWidth: 70,
+                    onTap: () => _openPanelToSection(_calendarSectionKey),
                   ),
                   const SizedBox(width: 4),
                   _chip(
@@ -492,6 +597,10 @@ class _SearchWidgetState extends State<SearchWidget>
                     value: '$totalGuests · ${rooms}rm',
                     icon: Icons.people_outline_rounded,
                     fixedWidth: 74,
+                    onTap: () => _openPanelToSection(
+                      _guestSectionKey,
+                      expandGuestDetails: true,
+                    ),
                   ),
                 ],
               ),
@@ -535,6 +644,7 @@ class _SearchWidgetState extends State<SearchWidget>
     required String value,
     required IconData icon,
     double? fixedWidth,
+    VoidCallback? onTap,
   }) {
     final inner = Container(
       width: fixedWidth,
@@ -578,7 +688,11 @@ class _SearchWidgetState extends State<SearchWidget>
         ],
       ),
     );
-    return fixedWidth != null ? inner : Expanded(flex: 5, child: inner);
+    if (onTap == null) {
+      return fixedWidth != null ? inner : Expanded(flex: 5, child: inner);
+    }
+    final clickable = GestureDetector(onTap: onTap, child: inner);
+    return fixedWidth != null ? clickable : Expanded(flex: 5, child: clickable);
   }
 
   Widget _buildShimmerLine() {
@@ -734,6 +848,7 @@ class _SearchWidgetState extends State<SearchWidget>
     final activeCheckOut = _pendingCheckIn == null ? checkOut : null;
 
     return Container(
+      key: _calendarSectionKey,
       decoration: BoxDecoration(
         color: _T.surface,
         borderRadius: BorderRadius.circular(16),
@@ -825,7 +940,7 @@ class _SearchWidgetState extends State<SearchWidget>
 
           // ── month grid ──
           SizedBox(
-            height: 350, // Fixed reasonable height that accommodates 6 rows
+            height: 440, // Increased to accommodate prices
             child: PageView.builder(
               controller: _calPageCtrl,
               onPageChanged: (page) => setState(() => _calMonthOffset = page),
@@ -921,7 +1036,6 @@ class _SearchWidgetState extends State<SearchWidget>
     );
   }
 
-  // FIXED: Proper month grid that shows all dates
   Widget _buildMonthGrid(
     DateTime monthDate,
     DateTime todayDate,
@@ -940,7 +1054,7 @@ class _SearchWidgetState extends State<SearchWidget>
     final leadingBlanks = firstWeekday - 1;
     final totalCells = leadingBlanks + daysInMonth;
     final rowsNeeded = (totalCells / 7).ceil();
-    const double cellSize = 45.0;
+    const double cellSize = 68.0; // Increased from 52 to accommodate price
 
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
@@ -997,10 +1111,11 @@ class _SearchWidgetState extends State<SearchWidget>
                       child: Row(
                         children: List.generate(7, (col) {
                           final cellIndex = row * 7 + col;
-                          if (cellIndex >= leadingBlanks && 
+                          if (cellIndex >= leadingBlanks &&
                               cellIndex < leadingBlanks + daysInMonth) {
                             final day = cellIndex - leadingBlanks + 1;
-                            final date = DateTime(monthDate.year, monthDate.month, day);
+                            final date = DateTime(
+                                monthDate.year, monthDate.month, day);
                             return Expanded(
                               child: _buildDayCell(
                                 date,
@@ -1025,63 +1140,151 @@ class _SearchWidgetState extends State<SearchWidget>
   }
 
   Widget _buildDayCell(
-    DateTime date,
-    DateTime todayDate,
-    DateTime activeCheckIn,
-    DateTime? activeCheckOut,
-  ) {
-    final isPast = date.isBefore(todayDate);
-    final isCheckIn = _isSameDay(date, activeCheckIn);
-    final isCheckOut =
-        activeCheckOut != null && _isSameDay(date, activeCheckOut);
-    final isInRange =
-        activeCheckOut != null &&
-        date.isAfter(activeCheckIn) &&
-        date.isBefore(activeCheckOut);
-    final isPendingStart =
-        _pendingCheckIn != null && _isSameDay(date, _pendingCheckIn!);
-    final isToday = _isSameDay(date, todayDate);
+  DateTime date,
+  DateTime todayDate,
+  DateTime activeCheckIn,
+  DateTime? activeCheckOut,
+) {
+  final isPast = date.isBefore(todayDate);
+  final isCheckIn = _isSameDay(date, activeCheckIn);
+  final isCheckOut =
+      activeCheckOut != null && _isSameDay(date, activeCheckOut);
+  final isInRange =
+      activeCheckOut != null &&
+      date.isAfter(activeCheckIn) &&
+      date.isBefore(activeCheckOut);
+  final isPendingStart =
+      _pendingCheckIn != null && _isSameDay(date, _pendingCheckIn!);
+  final isToday = _isSameDay(date, todayDate);
+  final isEndCap = isCheckIn || isCheckOut || isPendingStart;
 
-    final isEndCap = isCheckIn || isCheckOut || isPendingStart;
+  // Look up rate for this date    
+  final dateKey =
+      '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  final rate = _calendarPrices[dateKey];
 
-    Color? bgColor;
-    Color textColor = isPast ? _T.textMuted.withOpacity(0.35) : _T.textPrimary;
+  Color? bgColor;
+  Color textColor = isPast ? _T.textMuted.withOpacity(0.35) : _T.textPrimary;
 
-    if (isEndCap) {
-      bgColor = _T.gold;
-      textColor = Colors.white;
-    } else if (isInRange) {
-      bgColor = _T.gold.withOpacity(0.13);
+  if (isEndCap) {
+    bgColor = _T.gold;
+    textColor = Colors.white;
+  } else if (isInRange) {
+    bgColor = _T.gold.withOpacity(0.13);
+  }
+
+  // Format price with currency - split into two rows if needed
+  String? priceSymbol;
+  String? priceValue;
+  if (rate != null && !isPast && rate > 0) { // Only show if price > 0
+    final currency = _calendarCurrency;
+    String symbol = '';
+    
+    switch (currency) {
+      case 'INR':
+        symbol = 'INR';
+        break;
+      case 'USD':
+        symbol = 'USD';
+        break;
+      default:
+        symbol = '$currency ';
     }
+    
+    // Format the price
+    String formattedPrice;
+    if (rate == rate.toInt()) {
+      formattedPrice = '${rate.toInt()}';
+    } else {
+      formattedPrice = '${rate.toStringAsFixed(0)}';
+    }
+    
+    priceSymbol = symbol;
+    priceValue = formattedPrice;
+  }
 
-    return GestureDetector(
-      onTap: isPast ? null : () => _onCalendarDayTap(date),
-      child: Container(
-        margin: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: isEndCap
-              ? BorderRadius.circular(8)
-              : isInRange
-              ? BorderRadius.zero
-              : BorderRadius.circular(6),
-          border: isToday && !isEndCap && !isInRange
-              ? Border.all(color: _T.gold.withOpacity(0.5), width: 1)
-              : null,
-        ),
-        child: Center(
-          child: Text(
+  return GestureDetector(
+    onTap: isPast ? null : () => _onCalendarDayTap(date),
+    child: Container(
+      margin: const EdgeInsets.all(2),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: isEndCap
+            ? BorderRadius.circular(8)
+            : isInRange
+            ? BorderRadius.zero
+            : BorderRadius.circular(6),
+        border: isToday && !isEndCap && !isInRange
+            ? Border.all(color: _T.gold.withOpacity(0.5), width: 1)
+            : null,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
             '${date.day}',
             style: TextStyle(
-              fontSize: 12,
-              fontWeight: isEndCap ? FontWeight.w900 : FontWeight.w500,
+              fontSize: 13,
+              fontWeight: isEndCap ? FontWeight.w900 : FontWeight.w600,
               color: textColor,
             ),
           ),
-        ),
+          if (_loadingPrices && !isPast)
+            SizedBox(
+              width: 30,
+              height: 8,
+              child: LinearProgressIndicator(
+                backgroundColor: _T.border,
+                color: isEndCap ? Colors.white54 : _T.gold.withOpacity(0.4),
+                minHeight: 2,
+              ),
+            )
+          else if (priceSymbol != null && priceValue != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    priceSymbol,
+                    style: TextStyle(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                      color: isEndCap
+                          ? Colors.white.withOpacity(0.95)
+                          : isPast
+                          ? _T.textMuted.withOpacity(0.3)
+                          : _T.textPrimary,
+                      letterSpacing: 0.2,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    priceValue,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: isEndCap
+                          ? Colors.white.withOpacity(0.95)
+                          : isPast
+                          ? _T.textMuted.withOpacity(0.3)
+                          : _T.textPrimary,
+                      letterSpacing: 0.2,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   // ─────────────────────────────────────────────
   //  HOTEL SELECTOR
@@ -1246,6 +1449,7 @@ class _SearchWidgetState extends State<SearchWidget>
   // ─────────────────────────────────────────────
   Widget _buildGuestPanel() {
     return Container(
+      key: _guestSectionKey,
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(

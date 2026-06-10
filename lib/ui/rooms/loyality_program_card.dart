@@ -5,6 +5,7 @@ import 'package:video_player/video_player.dart';
 import 'package:chewie/chewie.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:royalcontinent/controllers/api_controller.dart';
 
 class LoyaltyProgramCard extends StatefulWidget {
   final int discountValue;
@@ -384,30 +385,11 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     required String propertyId,
   }) async {
     try {
-      final res = await http
-          .post(
-            Uri.parse('https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount'),
-            headers: {'Content-Type': 'application/json'},
-            body: json.encode({'email': email, 'propertyId': propertyId}),
-          )
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        final msg = (data['message'] as String? ?? '').toLowerCase();
-        if (msg.contains('already registered')) {
-          final pct = (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
-          return {'eligible': true, 'percentage': pct};
-        }
-        if (data['success'] == true && data['data'] != null) {
-          final d = data['data'];
-          if (d['isLoyaltyMember'] == true) {
-            final pct = (d['discount']?['value'] as num?)?.toInt() ?? 10;
-            return {'eligible': true, 'percentage': pct};
-          }
-        }
-      }
-    } catch (_) {}
-    return {'eligible': false};
+      final api = Get.find<ApiController>();
+      return await api.checkLoyaltyDiscount(email: email, propertyId: propertyId);
+    } catch (_) {
+      return {'eligible': false};
+    }
   }
 
   Future<Map<String, dynamic>> _callRegister({
@@ -417,38 +399,13 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     required String mobileNumber,
   }) async {
     try {
-      final res = await http
-          .post(
-            Uri.parse('https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount'),
-            headers: {'Content-Type': 'application/json'},
-            body: json.encode({
-              'email': email,
-              'propertyId': propertyId,
-              'metadata': {
-                'Guest Name': guestName,
-                'Mobile Number': mobileNumber,
-              },
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        final msg = (data['message'] as String? ?? '').toLowerCase();
-        if (msg.contains('already registered')) {
-          final pct = (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
-          return {'eligible': true, 'percentage': pct};
-        }
-        if (data['success'] == true) {
-          final d = data['data'];
-          final pct = (d?['discount']?['value'] as num?)?.toInt() ?? 10;
-          return {'eligible': true, 'percentage': pct};
-        }
-        return {
-          'eligible': false,
-          'message': data['message'] ?? 'Not eligible',
-        };
-      }
-      return {'eligible': false, 'message': 'Server error'};
+      final api = Get.find<ApiController>();
+      return await api.registerLoyaltyGuest(
+        email: email,
+        propertyId: propertyId,
+        guestName: guestName,
+        mobileNumber: mobileNumber,
+      );
     } catch (_) {
       return {'eligible': false, 'message': 'Network error. Try again.'};
     }

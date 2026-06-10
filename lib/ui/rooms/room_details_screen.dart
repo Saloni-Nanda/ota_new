@@ -81,11 +81,11 @@ List<_GroupedPlan> _groupRatePlans(List roomPrice) {
   final Map<String, _GroupedPlan> map = {};
   for (final rp in roomPrice) {
     if (rp is! Map<String, dynamic>) continue;
-    final code = rp['ratePlanCode'] as String? ?? '';
-    final name = rp['ratePlanName'] as String? ?? 'Standard Rate';
-    final currency = rp['currencyCode'] as String? ?? 'USD';
-    final policy = rp['policy'] as Map<String, dynamic>?;
-    final touristTax = rp['touristTax'] as Map<String, dynamic>?;
+    final code = rp['ratePlanCode']?.toString() ?? '';
+    final name = rp['ratePlanName']?.toString() ?? 'Standard Rate';
+    final currency = rp['currencyCode']?.toString() ?? 'USD';
+    final policy = rp['policy'] is Map ? rp['policy'] as Map<String, dynamic> : null;
+    final touristTax = rp['touristTax'] is Map ? rp['touristTax'] as Map<String, dynamic> : null;
     final appliedDiscounts = rp['appliedDiscounts'] as List? ?? [];
     final total = (rp['totalAmount'] as num?)?.toDouble() ?? 0;
     final addons = rp['addons'] as List? ?? [];
@@ -560,7 +560,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                                     _applyDiscount(
                                       email: email,
                                       percentage:
-                                          checkResult['percentage'] as int,
+                                          (checkResult['percentage'] as num).toInt(),
                                     );
                                     return;
                                   }
@@ -583,7 +583,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                                     _applyDiscount(
                                       email: email,
                                       percentage:
-                                          regResult['percentage'] as int,
+                                          (regResult['percentage'] as num).toInt(),
                                     );
                                   } else {
                                     if (mounted) {
@@ -601,8 +601,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                                               const SizedBox(width: 10),
                                               Expanded(
                                                 child: Text(
-                                                  regResult['message']
-                                                          as String? ??
+                                                  regResult['message']?.toString() ??
                                                       'Something went wrong. Try again.',
                                                   style: const TextStyle(
                                                     color: Colors.white,
@@ -667,37 +666,14 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
     required String email,
     required String propertyId,
   }) async {
+    // Delegate to ApiController
     try {
-      final res = await http
-          .post(
-            Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount',
-            ),
-            headers: {'Content-Type': 'application/json'},
-            body: json.encode({'email': email, 'propertyId': propertyId}),
-          )
-          .timeout(const Duration(seconds: 10));
-
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        final msg = (data['message'] as String? ?? '').toLowerCase();
-
-        if (msg.contains('already registered')) {
-          final pct =
-              (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
-          return {'eligible': true, 'percentage': pct};
-        }
-
-        if (data['success'] == true && data['data'] != null) {
-          final d = data['data'];
-          if (d['isLoyaltyMember'] == true) {
-            final pct = (d['discount']?['value'] as num?)?.toInt() ?? 10;
-            return {'eligible': true, 'percentage': pct};
-          }
-        }
-      }
-    } catch (_) {}
-    return {'eligible': false};
+      final api = Get.find<ApiController>();
+      final result = await api.checkLoyaltyDiscount(email: email, propertyId: propertyId);
+      return result;
+    } catch (_) {
+      return {'eligible': false};
+    }
   }
 
   /// Register with full metadata.
@@ -707,46 +683,16 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
     required String guestName,
     required String mobileNumber,
   }) async {
+    // Delegate to ApiController
     try {
-      final res = await http
-          .post(
-            Uri.parse(
-              'https://bookings.revchilltech.com/api/v1/loyalty/guest/check-discount',
-            ),
-            headers: {'Content-Type': 'application/json'},
-            body: json.encode({
-              'email': email,
-              'propertyId': propertyId,
-              'metadata': {
-                'Guest Name': guestName,
-                'Mobile Number': mobileNumber,
-              },
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        final msg = (data['message'] as String? ?? '').toLowerCase();
-
-        if (msg.contains('already registered')) {
-          final pct =
-              (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
-          return {'eligible': true, 'percentage': pct};
-        }
-
-        if (data['success'] == true) {
-          final d = data['data'];
-          final pct = (d?['discount']?['value'] as num?)?.toInt() ?? 10;
-          return {'eligible': true, 'percentage': pct};
-        }
-
-        return {
-          'eligible': false,
-          'message': data['message'] ?? 'Not eligible',
-        };
-      }
-      return {'eligible': false, 'message': 'Server error'};
+      final api = Get.find<ApiController>();
+      final result = await api.registerLoyaltyGuest(
+        email: email,
+        propertyId: propertyId,
+        guestName: guestName,
+        mobileNumber: mobileNumber,
+      );
+      return result;
     } catch (_) {
       return {'eligible': false, 'message': 'Network error. Try again.'};
     }
@@ -826,8 +772,8 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
       // Try to get from hotel controller or room data
       final hotelController = Get.find<HotelController>();
       final hotel = hotelController.getSelectedHotel();
-      final fallbackCode = hotel?['code'] as String? ?? 
-                          room['propertyCode'] as String? ?? 
+      final fallbackCode = hotel?['code']?.toString() ?? 
+                          room['propertyCode']?.toString() ?? 
                           propertyCode;
       print('Using fallback propertyCode: $fallbackCode');
       finalPropertyCode = fallbackCode;
@@ -1027,33 +973,46 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
       return _buildErrorScaffold('Room information not available');
     }
 
-    final totalGuests = args['totalGuests'] as int? ?? 1;
-    final propertyCode = args['propertyCode'] as String? ?? '';
-    final hotelName = args['hotelName'] as String? ?? '';
-    final propertyId = args['propertyId'] as String? ?? '';
+    final totalGuests = (args['totalGuests'] as num?)?.toInt() ?? 1;
+    final propertyCode = args['propertyCode']?.toString() ?? '';
+    final hotelName = args['hotelName']?.toString() ?? '';
+    final propertyId = args['propertyId']?.toString() ?? '';
 
     final sc = Get.find<search_ctrl.AppSearchController>();
     final sp = Map<String, dynamic>.from(sc.searchPayload.value);
-    final guests = sp['guests'] as Map<String, dynamic>? ?? {};
-    final adults = guests['adults'] as int? ?? 1;
-    final children = guests['children'] as int? ?? 0;
+    final guests = sp['guests'] is Map ? sp['guests'] as Map<String, dynamic> : <String, dynamic>{};
+    final adults = (guests['adults'] as num?)?.toInt() ?? 1;
+    final children = (guests['children'] as num?)?.toInt() ?? 0;
     final now = DateTime.now();
     final startDate =
-        sp['startDate'] as String? ??
+        sp['startDate']?.toString() ??
         now.add(const Duration(days: 1)).toIso8601String().split('T')[0];
     final endDate =
-        sp['endDate'] as String? ??
+        sp['endDate']?.toString() ??
         now.add(const Duration(days: 2)).toIso8601String().split('T')[0];
 
     // Use camelCase keys for all room data
     final roomName =
-        room['roomName'] ?? room['room_name'] ?? room['name'] ?? '';
+        (room['roomName'] ?? room['room_name'] ?? room['name'] ?? '').toString();
     final roomSize = room['roomSize'] ?? room['room_size'] ?? 0;
-    final roomUnit = room['roomUnit'] ?? room['room_unit'] ?? 'sq ft';
-    final roomView = room['roomView'] ?? room['room_view'] ?? '';
+    final roomUnit =
+        (room['roomUnit'] ?? room['room_unit'] ?? 'sqft').toString();
+
+    // roomView from API is a nested object: { MasterRoomView: { viewName: "..." } }
+    final roomViewRaw = room['roomView'] ?? room['room_view'];
+    final String roomView;
+    if (roomViewRaw is Map) {
+      final masterView = roomViewRaw['MasterRoomView'];
+      roomView = (masterView is Map
+          ? masterView['viewName']?.toString()
+          : roomViewRaw['viewName']?.toString()) ?? '';
+    } else {
+      roomView = roomViewRaw?.toString() ?? '';
+    }
+
     final maxOccupancy = room['maxOccupancy'] ?? room['max_occupancy'] ?? 0;
-    final description = room['description'] ?? '';
-    final roomPrice = room['roomPrice'] as List? ?? [];
+    final description = (room['description'] ?? '').toString();
+    final roomPrice = room['roomPrice'] is List ? room['roomPrice'] as List : [];
 
     images = [];
     final rawImages = room['images'];
@@ -1880,10 +1839,9 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
     required String propertyId,
     required int nights,
   }) {
-    final cancellationPolicy =
-        plan.policy?['cancellationPolicy'] as Map<String, dynamic>?;
+    final cancellationPolicy = plan.policy?['cancellationPolicy'];
     final policyDescription =
-        cancellationPolicy?['description'] as String? ?? '';
+        (cancellationPolicy is Map ? cancellationPolicy['description']?.toString() : null) ?? '';
     final touristTaxAmount =
         (plan.touristTax?['calculatedTaxAmount'] as num?)?.toDouble() ?? 0;
 

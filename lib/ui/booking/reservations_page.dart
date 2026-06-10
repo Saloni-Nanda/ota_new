@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:royalcontinent/controllers/api_controller.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/ui/booking/booking_details_page.dart';
+import 'package:royalcontinent/ui/booking/pre_checkin_page.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
 class ReservationsPage extends StatefulWidget {
@@ -25,7 +27,7 @@ class _ReservationsPageState extends State<ReservationsPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _load();
   }
 
@@ -59,47 +61,32 @@ class _ReservationsPageState extends State<ReservationsPage>
   }
 
   // ── Classify reservations ──────────────────────────────────────────────────
-  // Upcoming  : confirmed / checked_in and checkout is today or future
-  // Completed : checked_out, or checkout is in the past
-  // Cancelled : status is cancelled
+  // Upcoming   : confirmed / modified
+  // Checked In : checked_in / checked in
+  // Completed  : checked_out / checked out
+  // Cancelled  : cancelled
 
   List<dynamic> get _upcomingReservations {
-    final now = DateTime.now();
     return _reservations.where((r) {
       final map = r as Map<String, dynamic>;
       final status = map['bookingStatus']?.toString().toLowerCase() ?? '';
-      if (status == 'cancelled') return false;
-      if (status == 'checked_out') return false;
+      return status == 'confirmed' || status == 'modified';
+    }).toList();
+  }
 
-      final checkOutRaw =
-          map['checkOutDate'] ?? map['reservationEndDate'];
-      if (checkOutRaw != null) {
-        try {
-          final checkOut = DateTime.parse(checkOutRaw.toString());
-          if (checkOut.isBefore(now)) return false;
-        } catch (_) {}
-      }
-      return true;
+  List<dynamic> get _checkedInReservations {
+    return _reservations.where((r) {
+      final map = r as Map<String, dynamic>;
+      final status = map['bookingStatus']?.toString().toLowerCase() ?? '';
+      return status == 'checked_in' || status == 'checked in';
     }).toList();
   }
 
   List<dynamic> get _completedReservations {
-    final now = DateTime.now();
     return _reservations.where((r) {
       final map = r as Map<String, dynamic>;
       final status = map['bookingStatus']?.toString().toLowerCase() ?? '';
-      if (status == 'cancelled') return false;
-      if (status == 'checked_out') return true;
-
-      final checkOutRaw =
-          map['checkOutDate'] ?? map['reservationEndDate'];
-      if (checkOutRaw != null) {
-        try {
-          final checkOut = DateTime.parse(checkOutRaw.toString());
-          if (checkOut.isBefore(now)) return true;
-        } catch (_) {}
-      }
-      return false;
+      return status == 'checked_out' || status == 'checked out';
     }).toList();
   }
 
@@ -136,6 +123,40 @@ class _ReservationsPageState extends State<ReservationsPage>
         return const Color(0xFFC62828);
       default:
         return const Color(0xFFE65100);
+    }
+  }
+
+  Color _statusBg(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'confirmed':
+        return const Color(0xFFE8F5E9);
+      case 'checked_in':
+      case 'checked in':
+        return const Color(0xFFE3F2FD);
+      case 'checked_out':
+      case 'checked out':
+        return const Color(0xFFF5F5F5);
+      case 'cancelled':
+        return const Color(0xFFEF9A9A);
+      default:
+        return const Color(0xFFFFF3E0);
+    }
+  }
+
+  IconData _statusIcon(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'confirmed':
+        return Icons.check_circle_rounded;
+      case 'checked_in':
+      case 'checked in':
+        return Icons.login_rounded;
+      case 'checked_out':
+      case 'checked out':
+        return Icons.logout_rounded;
+      case 'cancelled':
+        return Icons.cancel_rounded;
+      default:
+        return Icons.info_outline_rounded;
     }
   }
 
@@ -200,6 +221,78 @@ class _ReservationsPageState extends State<ReservationsPage>
 
   @override
   Widget build(BuildContext context) {
+    final authCtrl = Get.find<AuthController>();
+    if (!authCtrl.isLoggedIn.value) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.lock_outline_rounded,
+                    size: 52, color: AppColors.primary.withOpacity(0.9)),
+                const SizedBox(height: 16),
+                const Text(
+                  'Please log in to view your reservations',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      authCtrl.ensureLoggedIn(
+                        message: 'Please log in to view your reservations',
+                        redirectTo: Get.currentRoute,
+                        args: Get.arguments,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Login',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final body = _isLoading
+        ? Center(child: CircularProgressIndicator(color: AppColors.primary))
+        : _error != null
+            ? _buildError()
+            : TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildList(_upcomingReservations),
+                  _buildList(_checkedInReservations),
+                  _buildList(_completedReservations),
+                  _buildList(_cancelledReservations),
+                ],
+              );
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -265,17 +358,30 @@ class _ReservationsPageState extends State<ReservationsPage>
                     _buildScrollableTab(
                       icon: Icons.upcoming_rounded,
                       label: 'Upcoming',
-                      count: !_isLoading && _error == null ? _upcomingReservations.length : null,
+                      count: !_isLoading && _error == null
+                          ? _upcomingReservations.length
+                          : null,
+                    ),
+                    _buildScrollableTab(
+                      icon: Icons.login_rounded,
+                      label: 'Checked In',
+                      count: !_isLoading && _error == null
+                          ? _checkedInReservations.length
+                          : null,
                     ),
                     _buildScrollableTab(
                       icon: Icons.history_rounded,
                       label: 'Completed',
-                      count: !_isLoading && _error == null ? _completedReservations.length : null,
+                      count: !_isLoading && _error == null
+                          ? _completedReservations.length
+                          : null,
                     ),
                     _buildScrollableTab(
                       icon: Icons.cancel_rounded,
                       label: 'Cancelled',
-                      count: !_isLoading && _error == null ? _cancelledReservations.length : null,
+                      count: !_isLoading && _error == null
+                          ? _cancelledReservations.length
+                          : null,
                     ),
                   ],
                 ),
@@ -288,20 +394,7 @@ class _ReservationsPageState extends State<ReservationsPage>
           ),
         ),
       ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            )
-          : _error != null
-              ? _buildError()
-              : TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _buildList(_upcomingReservations, isUpcoming: true),
-                    _buildList(_completedReservations, isUpcoming: false),
-                    _buildList(_cancelledReservations, isUpcoming: false, isCancelled: true),
-                  ],
-                ),
+      body: body,
     );
   }
 
@@ -341,52 +434,18 @@ class _ReservationsPageState extends State<ReservationsPage>
     );
   }
 
-  Widget _buildList(List<dynamic> list, {required bool isUpcoming, bool isCancelled = false}) {
-    if (list.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildList(List<dynamic> items) {
+    final bookings = items.cast<Map<String, dynamic>>().toList();
+
+    if (bookings.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () async => _load(),
+        color: AppColors.primary,
+        child: ListView(
           children: [
-            Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(
-                color: isCancelled 
-                    ? const Color(0xFFC62828).withOpacity(0.08)
-                    : AppColors.primary.withOpacity(0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isCancelled
-                    ? Icons.cancel_rounded
-                    : isUpcoming
-                        ? Icons.upcoming_rounded
-                        : Icons.history_rounded,
-                size: 40,
-                color: isCancelled ? const Color(0xFFC62828) : AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              isCancelled
-                  ? 'No cancelled reservations'
-                  : isUpcoming
-                      ? 'No upcoming reservations'
-                      : 'No completed reservations',
-              style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black87),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isCancelled
-                  ? 'Cancelled bookings will appear here.'
-                  : isUpcoming
-                      ? 'Your future bookings will appear here.'
-                      : 'Your past bookings will appear here.',
-              style:
-                  TextStyle(fontSize: 13, color: Colors.grey.shade600),
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.6,
+              child: const _EmptyReservationsView(),
             ),
           ],
         ),
@@ -394,260 +453,501 @@ class _ReservationsPageState extends State<ReservationsPage>
     }
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () async => _load(),
       color: AppColors.primary,
       backgroundColor: Colors.white,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: list.length,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+        itemCount: bookings.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 16),
         itemBuilder: (context, index) {
-          final r = list[index] as Map<String, dynamic>? ?? {};
-          return _buildReservationCard(r, isUpcoming: isUpcoming);
+          return _ReservationCard(
+            booking: bookings[index],
+            onRefresh: _load,
+          );
         },
       ),
     );
   }
+}
 
-  Widget _buildReservationCard(Map<String, dynamic> r,
-      {required bool isUpcoming}) {
-    final bookingCode = r['bookingCode']?.toString() ?? '';
-    final propertyCode = r['propertyCode']?.toString() ?? '';
-    final hotelName = r['hotelName']?.toString() ?? 'Hotel';
-    final roomName = r['roomName']?.toString() ??
-        r['roomTypeCode']?.toString() ??
-        '';
-    final ratePlanName = r['ratePlanName']?.toString() ?? '';
-    final status = r['bookingStatus']?.toString() ?? '';
-    final currency = r['currencyCode']?.toString() ?? 'AED';
-    final bookedAt = r['bookedAt']?.toString() ?? '';
+// ── Reservation Card ───────────────────────────────────────────────────────────
+
+class _ReservationCard extends StatelessWidget {
+  final Map<String, dynamic> booking;
+  final VoidCallback onRefresh;
+
+  const _ReservationCard({
+    required this.booking,
+    required this.onRefresh,
+  });
+
+  String _formatDate(String? raw) {
+    if (raw == null || raw.isEmpty) return '—';
+    try {
+      return DateFormat('MMM dd, yyyy').format(DateTime.parse(raw).toLocal());
+    } catch (_) {
+      return raw.length >= 10 ? raw.substring(0, 10) : raw;
+    }
+  }
+
+  Color _statusColor(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'confirmed':
+        return const Color(0xFF2E7D32);
+      case 'checked_in':
+      case 'checked in':
+        return const Color(0xFF1565C0);
+      case 'checked_out':
+      case 'checked out':
+        return const Color(0xFF757575);
+      case 'cancelled':
+        return const Color(0xFFC62828);
+      default:
+        return const Color(0xFFE65100);
+    }
+  }
+
+  Color _statusBg(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'confirmed':
+        return const Color(0xFFE8F5E9);
+      case 'checked_in':
+      case 'checked in':
+        return const Color(0xFFE3F2FD);
+      case 'checked_out':
+      case 'checked out':
+        return const Color(0xFFF5F5F5);
+      case 'cancelled':
+        return const Color(0xFFEF9A9A);
+      default:
+        return const Color(0xFFFFF3E0);
+    }
+  }
+
+  IconData _statusIcon(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'confirmed':
+        return Icons.check_circle_rounded;
+      case 'checked_in':
+      case 'checked in':
+        return Icons.login_rounded;
+      case 'checked_out':
+      case 'checked out':
+        return Icons.logout_rounded;
+      case 'cancelled':
+        return Icons.cancel_rounded;
+      default:
+        return Icons.info_outline_rounded;
+    }
+  }
+
+  DateTime? _parseDate(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return DateTime.parse(raw).toLocal();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _isToday(DateTime date) {
+    final now = DateTime.now();
+    return date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+  }
+
+  bool _isCheckInAvailable() {
+    final status = booking['bookingStatus']?.toString().toLowerCase() ?? '';
+    final rawStart = booking['reservationStartDate']?.toString() ??
+        booking['checkInDate']?.toString();
+    final startDate = _parseDate(rawStart);
+    return status == 'confirmed' && startDate != null && _isToday(startDate);
+  }
+
+  bool _isCheckOutAvailable() {
+    final status = booking['bookingStatus']?.toString().toLowerCase() ?? '';
+    final rawEnd = booking['reservationEndDate']?.toString() ??
+        booking['checkOutDate']?.toString();
+    final endDate = _parseDate(rawEnd);
+    return (status == 'checked_in' || status == 'checked in') &&
+        endDate != null &&
+        _isToday(endDate);
+  }
+
+  Future<void> _handleCheckIn(BuildContext context) async {
+    // Navigate to the full pre-check-in form page.
+    // It returns `true` when check-in was completed successfully.
+    final success = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PreCheckinPage(booking: booking),
+      ),
+    );
+
+    if (success == true) {
+      onRefresh();
+    }
+  }
+
+  Future<void> _handleCheckOut(BuildContext context) async {
+    final bookingCode = booking['bookingCode']?.toString() ?? '';
+    if (bookingCode.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Confirm Check-out'),
+        content: const Text(
+            'Do you want to complete check-out for this reservation?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Check-out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    final api = Get.find<ApiController>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    messenger.showSnackBar(SnackBar(
+      content: const Text('Processing check-out...'),
+      backgroundColor: AppColors.primary,
+    ));
+
+    final result = await api.checkOutReservation(bookingCode);
+
+    if (!context.mounted) return;
+    if (result['success'] == true) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(result['message']?.toString() ??
+            'Check-out completed successfully'),
+        backgroundColor: AppColors.primary,
+      ));
+      onRefresh();
+    } else {
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+            result['message']?.toString() ?? 'Failed to complete check-out'),
+        backgroundColor: Colors.red,
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bookingCode = booking['bookingCode']?.toString() ?? '';
+    final propertyCode = booking['propertyCode']?.toString() ?? '';
+    final hotelName = booking['hotelName']?.toString() ??
+        booking['propertyName']?.toString() ??
+        'Hotel';
+    final roomName = booking['roomName']?.toString() ??
+        booking['roomTypeCode']?.toString() ??
+        'Room';
+    final ratePlanName = booking['ratePlanName']?.toString() ?? '';
+    final status = booking['bookingStatus']?.toString() ?? 'unknown';
 
     final pricing =
-        r['PricingBrakeDown'] as Map<String, dynamic>? ?? {};
-    final totalAmount = pricing['totalAmount'] ?? r['amount'] ?? 0;
+        booking['PricingBrakeDown'] as Map<String, dynamic>? ?? {};
+    final totalAmount = pricing['totalAmount'] ?? booking['amount'] ?? 0;
+    final currency = booking['currencyCode']?.toString() ?? 'AED';
 
-    final checkIn = r['checkInDate'] ?? r['reservationStartDate'];
-    final checkOut = r['checkOutDate'] ?? r['reservationEndDate'];
+    final start = booking['reservationStartDate']?.toString() ??
+        booking['checkInDate']?.toString();
+    final end = booking['reservationEndDate']?.toString() ??
+        booking['checkOutDate']?.toString();
 
-    final reservationGuests = r['reservationGuests'] as List? ?? [];
+    final reservationGuests = booking['reservationGuests'] as List? ?? [];
     final guestCount = reservationGuests.isNotEmpty
         ? reservationGuests.length
-        : (r['guests'] as List?)?.length ?? 1;
+        : (booking['guests'] as List?)?.length ?? 1;
 
-    final dailyList =
-        pricing['DailyPriceBrakeDown'] as List? ?? [];
+    final dailyList = pricing['DailyPriceBrakeDown'] as List? ?? [];
     final nights = dailyList.isNotEmpty ? dailyList.length : 1;
 
-    final statusColor = _statusColor(status);
+    final bookedAt = booking['bookedAt']?.toString() ?? '';
     final canViewDetails =
         bookingCode.isNotEmpty && propertyCode.isNotEmpty;
 
+    final checkInAvailable = _isCheckInAvailable();
+    final checkOutAvailable = _isCheckOutAvailable();
+    final showActions = checkInAvailable || checkOutAvailable;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.grey.shade200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 12,
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 16,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Header ────────────────────────────────────────────
-            Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                gradient: status == 'CANCELLED' || status == 'cancelled'
-                    ? LinearGradient(
-                        colors: [
-                          const Color(0xFFC62828),
-                          const Color(0xFFC62828).withOpacity(0.82),
-                        ],
-                      )
-                    : LinearGradient(
-                        colors: [
-                          AppColors.primary,
-                          AppColors.primary.withOpacity(0.82),
-                        ],
-                      ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: statusColor.withOpacity(0.18),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                                color: statusColor.withOpacity(0.5)),
-                          ),
-                          child: Text(
-                            status.isNotEmpty
-                                ? status
-                                    .toUpperCase()
-                                    .replaceAll('_', ' ')
-                                : 'CONFIRMED',
-                            style: TextStyle(
-                              color: statusColor,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          bookingCode,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Gradient Header ────────────────────────────────────────────
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: status.toLowerCase() == 'cancelled'
+                    ? [
+                        const Color(0xFFC62828),
+                        const Color(0xFFC62828).withOpacity(0.82),
+                      ]
+                    : [
+                        AppColors.primary,
+                        AppColors.primary.withOpacity(0.82),
                       ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Status badge
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _statusBg(status),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(_statusIcon(status),
+                                size: 13, color: _statusColor(status)),
+                            const SizedBox(width: 5),
+                            Text(
+                              status.replaceAll('_', ' ').toUpperCase(),
+                              style: TextStyle(
+                                color: _statusColor(status),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Text(
-                        '$currency ${totalAmount is double ? totalAmount.toStringAsFixed(2) : totalAmount.toString()}',
+                        bookingCode,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Total Amount',
-                        style: TextStyle(
-                            color: Colors.white.withOpacity(0.65),
-                            fontSize: 10),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '$currency ${totalAmount is double ? totalAmount.toStringAsFixed(2) : totalAmount.toString()}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // ── Body ──────────────────────────────────────────────
-            Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    hotelName,
-                    style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87),
-                  ),
-                  const SizedBox(height: 4),
-                  if (roomName.isNotEmpty)
-                    Text(
-                      ratePlanName.isNotEmpty
-                          ? '$roomName  •  $ratePlanName'
-                          : roomName,
-                      style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey.shade600),
                     ),
-
-                  const SizedBox(height: 12),
-
-                  Row(
-                    children: [
-                      _dateChip(Icons.login_rounded, 'Check-in',
-                          _formatDate(checkIn)),
-                      const SizedBox(width: 8),
-                      _dateChip(Icons.logout_rounded, 'Check-out',
-                          _formatDate(checkOut)),
-                    ],
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  Row(
-                    children: [
-                      _smallChip(Icons.nights_stay_rounded,
-                          '$nights Night${nights > 1 ? 's' : ''}'),
-                      const SizedBox(width: 8),
-                      _smallChip(Icons.people_rounded,
-                          '$guestCount Guest${guestCount > 1 ? 's' : ''}'),
-                    ],
-                  ),
-
-                  if (bookedAt.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 2),
                     Text(
-                      'Booked on ${_formatDate(bookedAt)}',
+                      'Total Amount',
                       style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade500),
+                          color: Colors.white.withOpacity(0.65),
+                          fontSize: 10),
                     ),
                   ],
+                ),
+              ],
+            ),
+          ),
 
-                  const SizedBox(height: 14),
+          // ── Body ──────────────────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hotelName,
+                  style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.black87),
+                ),
+                const SizedBox(height: 4),
+                if (roomName.isNotEmpty)
+                  Text(
+                    ratePlanName.isNotEmpty
+                        ? '$roomName  •  $ratePlanName'
+                        : roomName,
+                    style: TextStyle(
+                        fontSize: 13, color: Colors.grey.shade600),
+                  ),
 
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: OutlinedButton.icon(
-                      onPressed: canViewDetails
-                          ? () {
-                              Get.to(
-                                () => BookingDetailsPage(
-                                  bookingCode: bookingCode,
-                                  propertyCode: propertyCode,
-                                  reservationData: r,
-                                ),
-                              );
-                            }
-                          : null,
-                      icon: const Icon(Icons.visibility_rounded,
-                          size: 18),
-                      label: const Text(
-                        'View Details',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: status == 'CANCELLED' || status == 'cancelled'
-                            ? const Color(0xFFC62828)
-                            : AppColors.primary,
-                        side: BorderSide(
-                            color: status == 'CANCELLED' || status == 'cancelled'
-                                ? const Color(0xFFC62828)
-                                : AppColors.primary, 
-                            width: 1.5),
-                        shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(12)),
-                      ),
-                    ),
+                const SizedBox(height: 12),
+
+                // Check-in / Check-out date chips
+                Row(
+                  children: [
+                    _dateChip(Icons.login_rounded, 'Check-in',
+                        _formatDate(start)),
+                    const SizedBox(width: 8),
+                    _dateChip(Icons.logout_rounded, 'Check-out',
+                        _formatDate(end)),
+                  ],
+                ),
+
+                const SizedBox(height: 10),
+
+                // Nights & guests
+                Row(
+                  children: [
+                    _smallChip(Icons.nights_stay_rounded,
+                        '$nights Night${nights > 1 ? 's' : ''}'),
+                    const SizedBox(width: 8),
+                    _smallChip(Icons.people_rounded,
+                        '$guestCount Guest${guestCount > 1 ? 's' : ''}'),
+                  ],
+                ),
+
+                if (bookedAt.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Booked on ${_formatDate(bookedAt)}',
+                    style:
+                        TextStyle(fontSize: 11, color: Colors.grey.shade500),
                   ),
                 ],
-              ),
+
+                const SizedBox(height: 14),
+
+                // View Details button
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: canViewDetails
+                        ? () {
+                            Get.to(
+                              () => BookingDetailsPage(
+                                bookingCode: bookingCode,
+                                propertyCode: propertyCode,
+                                reservationData: booking,
+                              ),
+                            );
+                          }
+                        : null,
+                    icon: const Icon(Icons.visibility_rounded, size: 18),
+                    label: const Text(
+                      'View Details',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor:
+                          status.toLowerCase() == 'cancelled'
+                              ? const Color(0xFFC62828)
+                              : AppColors.primary,
+                      side: BorderSide(
+                          color: status.toLowerCase() == 'cancelled'
+                              ? const Color(0xFFC62828)
+                              : AppColors.primary,
+                          width: 1.5),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+
+                // Check-in / Check-out action buttons
+                if (showActions) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: checkInAvailable
+                              ? () => _handleCheckIn(context)
+                              : null,
+                          icon:
+                              const Icon(Icons.login_rounded, size: 18),
+                          label: const Text('Check-in'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor:
+                                Colors.grey.shade300,
+                            disabledForegroundColor: Colors.white70,
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 0,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: checkOutAvailable
+                              ? () => _handleCheckOut(context)
+                              : null,
+                          icon:
+                              const Icon(Icons.logout_rounded, size: 18),
+                          label: const Text('Check-out'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor:
+                                Colors.grey.shade300,
+                            disabledForegroundColor: Colors.white70,
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 0,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -708,6 +1008,60 @@ class _ReservationsPageState extends State<ReservationsPage>
                   fontSize: 11, color: Colors.grey.shade700)),
         ],
       ),
+    );
+  }
+}
+
+// ── Empty State ────────────────────────────────────────────────────────────────
+
+class _EmptyReservationsView extends StatelessWidget {
+  const _EmptyReservationsView();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withOpacity(0.06),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.calendar_today_rounded,
+            size: 48,
+            color: AppColors.primary.withOpacity(0.3),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'No reservations found',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Your bookings will appear here',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 14,
+            height: 1.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Pull down to refresh',
+          style: TextStyle(
+            color: AppColors.textMuted.withOpacity(0.5),
+            fontSize: 12,
+          ),
+        ),
+      ],
     );
   }
 }

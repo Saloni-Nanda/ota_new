@@ -105,7 +105,7 @@ class BatchHotelProperty {
       starRating: (json['starRating'] as num?)?.toDouble() ?? 0.0,
       description: json['description'] as String? ?? '',
       image: (json['image'] as List?)?.map((e) => e.toString()).toList() ?? [],
-      address: HotelAddress.fromJson(json['address'] as Map<String, dynamic>? ?? {}),
+     address: HotelAddress.fromJson(json['propertyAddress'] as Map<String, dynamic>? ?? {}),
       propertyType: json['propertyType'] as String?,
       propertyCategory: json['propertyCategory'] as String?,
       amenities: (json['amenities'] as List?)
@@ -192,9 +192,8 @@ class BatchHotelsResponse {
   });
 
   factory BatchHotelsResponse.fromJson(Map<String, dynamic> json) {
-    final propertiesList = (json['properties'] as List?) ?? [];
-    final paginationData = json['pagination'] as Map<String, dynamic>? ?? {};
-
+   final propertiesList = (json['data'] as List?) ?? [];
+final paginationData = json['meta'] as Map<String, dynamic>? ?? {};
     return BatchHotelsResponse(
       properties: propertiesList
           .map((e) => BatchHotelProperty.fromJson(e as Map<String, dynamic>))

@@ -362,9 +362,11 @@ class _WishlistButton extends StatelessWidget {
     return GestureDetector(
       onTap: () async {
         final authCtrl = Get.find<AuthController>();
-        if (!authCtrl.ensureLoggedIn(message: 'Login required to add to wishlist')) {
-          return;
-        }
+        authCtrl.ensureLoggedIn(
+          message: 'Login required to add to wishlist',
+          redirectTo: Get.currentRoute,
+          args: Get.arguments,
+        );
         final w = Get.find<WishlistController>();
         if (w.isInWishlist(hotelId)) {
           await w.removeFromWishlist(hotelId);
@@ -374,7 +376,12 @@ class _WishlistButton extends StatelessWidget {
       },
       child: Obx(() {
         final w = Get.find<WishlistController>();
-        final fav = w.wishlistPropertyIds.contains(hotelId);
+        final authCtrl = Get.find<AuthController>();
+
+        final loggedIn = authCtrl.isLoggedIn.value;
+        final fav = loggedIn && w.wishlistPropertyIds.contains(hotelId);
+
+        // When not logged in, keep the heart outlined (no red fill).
         return AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           width: 36,

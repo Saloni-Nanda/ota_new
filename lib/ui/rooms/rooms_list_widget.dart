@@ -125,12 +125,13 @@ class _RoomsListWidgetState extends State<RoomsListWidget>
                 builder: (context) {
                   final validRooms =
                       widget.rooms.where((room) {
-                    final hasValidRate =
-                        room['hasValidRate'] == true;
-                    final roomPrice =
-                        room['roomPrice'] as List? ?? [];
-                    return hasValidRate &&
-                        roomPrice.isNotEmpty;
+                    // hasValidRate is never set by the API — don't use it.
+                    // Instead accept any room that has at least one price
+                    // entry, handling both List and Map shapes from the API.
+                    final rp = room['roomPrice'];
+                    if (rp is List) return rp.isNotEmpty;
+                    if (rp is Map) return rp.isNotEmpty;
+                    return false;
                   }).toList();
 
                   if (validRooms.isEmpty)
@@ -298,7 +299,7 @@ class _RoomsListWidgetState extends State<RoomsListWidget>
                 ),
                 const SizedBox(height: 8),
                 Obx(() {
-                  final selectedId = hotelCtrl.selectedHotel.value?['id'] as String?;
+                  final selectedId = hotelCtrl.selectedHotel.value?['id']?.toString();
                   final relatedCount = selectedId != null && selectedId.isNotEmpty
                       ? getRelatedHotels(selectedId).length
                       : hotelCtrl.childHotels.length;
@@ -321,7 +322,7 @@ class _RoomsListWidgetState extends State<RoomsListWidget>
 
         // Alternate hotel picker
         Obx(() {
-          final selectedId = hotelCtrl.selectedHotel.value?['id'] as String?;
+          final selectedId = hotelCtrl.selectedHotel.value?['id']?.toString();
           final hotels = selectedId != null && selectedId.isNotEmpty
               ? getRelatedHotels(selectedId)
               : hotelCtrl.childHotels;
@@ -330,9 +331,7 @@ class _RoomsListWidgetState extends State<RoomsListWidget>
             return const SizedBox.shrink();
 
           final currentCode =
-              hotelCtrl.selectedHotel.value?['code']
-                  as String? ??
-              '';
+              hotelCtrl.selectedHotel.value?['code']?.toString() ?? '';
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -758,21 +757,32 @@ class _RoyalRoomCardState extends State<_RoyalRoomCard>
   Widget build(BuildContext context) {
     final room = widget.room;
     final images = room['images'] as List? ?? [];
-    final roomName = room['roomName'] ??
+    final roomName = (room['roomName'] ??
         room['room_name'] ??
         room['name'] ??
-        'Luxury Suite';
+        'Luxury Suite').toString();
     final roomType =
-        room['roomType'] ?? room['room_type'] ?? '';
+        (room['roomType'] ?? room['room_type'] ?? '').toString();
     final roomSize =
         room['roomSize'] ?? room['room_size'] ?? 0;
     final roomUnit =
-        room['roomUnit'] ?? room['room_unit'] ?? 'sq ft';
-    final roomView =
-        room['roomView'] ?? room['room_view'] ?? '';
+        (room['roomUnit'] ?? room['room_unit'] ?? 'sqft').toString();
+
+    // roomView from API is a nested object: { MasterRoomView: { viewName: "..." } }
+    final roomViewRaw = room['roomView'] ?? room['room_view'];
+    final String roomView;
+    if (roomViewRaw is Map) {
+      final masterView = roomViewRaw['MasterRoomView'];
+      roomView = (masterView is Map
+          ? masterView['viewName']?.toString()
+          : roomViewRaw['viewName']?.toString()) ?? '';
+    } else {
+      roomView = roomViewRaw?.toString() ?? '';
+    }
+
     final maxOccupancy =
         room['maxOccupancy'] ?? room['max_occupancy'] ?? 0;
-    final description = room['description'] ?? '';
+    final description = (room['description'] ?? '').toString();
 
     return AnimatedBuilder(
       animation: _scaleAnim,
@@ -1168,8 +1178,8 @@ class _ViewDetailsButtonState
       final searchPayload = Map<String, dynamic>.from(
           searchController.searchPayload.value);
       final shortPropertyCode =
-          searchPayload['PropertyCode'] as String? ??
-              searchPayload['propertyCode'] as String? ??
+          searchPayload['PropertyCode']?.toString() ??
+              searchPayload['propertyCode']?.toString() ??
               widget.propertyCode;
 
       final loyaltyConfig = widget.loyaltyConfig;
@@ -1187,7 +1197,7 @@ class _ViewDetailsButtonState
           loyaltyConditions.isNotEmpty) {
         final first = loyaltyConditions[0];
         if (first is Map)
-          termsText = first['text'] as String?;
+          termsText = first['text']?.toString();
       }
 
       String? benefitsTitle;
@@ -1196,8 +1206,8 @@ class _ViewDetailsButtonState
           loyaltySpecialConditions.isNotEmpty) {
         final first = loyaltySpecialConditions[0];
         if (first is Map) {
-          benefitsTitle = first['title'] as String?;
-          benefitsSubtitle = first['subTitle'] as String?;
+          benefitsTitle = first['title']?.toString();
+          benefitsSubtitle = first['subTitle']?.toString();
         }
       }
 
@@ -1206,7 +1216,7 @@ class _ViewDetailsButtonState
         final logoList =
             basicLoyaltyProgram['logo'] as List?;
         if (logoList != null && logoList.isNotEmpty) {
-          logoUrl = logoList[0] as String?;
+          logoUrl = logoList[0]?.toString();
         }
       }
 

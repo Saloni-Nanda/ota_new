@@ -11,6 +11,7 @@ class AuthController extends GetxController {
   final RxBool isLoggedIn = false.obs;
   final RxString accessToken = ''.obs;
   final RxString sessionCookie = ''.obs;
+  final RxString customerId = ''.obs;
   final RxString firstName = ''.obs;
   final RxString lastName = ''.obs;
   final RxString email = ''.obs;
@@ -29,22 +30,28 @@ class AuthController extends GetxController {
   }
 
   Future<void> _loadAuthState() async {
-  final prefs = await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
 
-  accessToken.value = prefs.getString('accessToken') ?? '';
-  sessionCookie.value = prefs.getString('sessionCookie') ?? '';
-  // ...load other prefs...
-  isLoggedIn.value = accessToken.value.isNotEmpty || sessionCookie.value.isNotEmpty;
+    accessToken.value = prefs.getString('accessToken') ?? '';
+    sessionCookie.value = prefs.getString('sessionCookie') ?? '';
+    customerId.value = prefs.getString('customerId') ?? '';
+    firstName.value = prefs.getString('firstName') ?? '';
+    lastName.value = prefs.getString('lastName') ?? '';
+    email.value = prefs.getString('email') ?? '';
+    mobilePhone.value = prefs.getString('mobilePhone') ?? '';
+    userRole.value = prefs.getString('userRole') ?? 'Customer';
 
-  if (isLoggedIn.value) {
-    // Token exists — validate in background, THEN set initialized
-    final ok = await refreshCurrentUser();
-    if (!ok) await logout(showExpiredMessage: true);
-    authInitialized.value = true; // ← only delayed for logged-in users
-  } else {
-    authInitialized.value = true; // ← instant for logged-out users
+    isLoggedIn.value = accessToken.value.isNotEmpty || sessionCookie.value.isNotEmpty;
+
+    if (isLoggedIn.value) {
+      // Token exists — validate in background, THEN set initialized
+      final ok = await refreshCurrentUser();
+      if (!ok) await logout(showExpiredMessage: true);
+      authInitialized.value = true; // ← only delayed for logged-in users
+    } else {
+      authInitialized.value = true; // ← instant for logged-out users
+    }
   }
-}
 
   Future<bool> refreshCurrentUser() async {
     try {
@@ -61,9 +68,25 @@ class AuthController extends GetxController {
     }
   }
 
-  bool ensureLoggedIn({String message = 'Please log in to continue'}) {
+  Rxn<String> redirectRoute = Rxn<String>();
+  Rxn<dynamic> redirectArgs = Rxn<dynamic>();
+
+  void setRedirect({String? route, dynamic args}) {
+    redirectRoute.value = route;
+    redirectArgs.value = args;
+  }
+
+  bool ensureLoggedIn({
+    String message = 'Please log in to continue',
+    String? redirectTo,
+    dynamic args,
+  }) {
     if (isLoggedIn.value) return true;
     AppSnackbar.info(message);
+
+    // Store where the user should go after login.
+    setRedirect(route: redirectTo, args: args);
+
     Get.toNamed(AppRoutes.login);
     return false;
   }
@@ -73,8 +96,6 @@ class AuthController extends GetxController {
     required String lastName,
     required String email,
     required String password,
-    required String mobilePhone,
-    bool promotionalEmailEnabled = true,
   }) async {
     isLoading.value = true;
     error.value = '';
@@ -85,18 +106,82 @@ class AuthController extends GetxController {
         'lastName': lastName,
         'email': email,
         'password': password,
-        'mobilePhone': mobilePhone,
-        'promotionalEmailEnabled': promotionalEmailEnabled,
       });
 
       if (result['success'] == true) {
+        // Handle response similar to login - auto-login after registration
+        final message = (result['message'] as String?)?.trim();
+        if (message != null && message.isNotEmpty) {
+          AppSnackbar.success(message);
+        }
+
+        final dataDynamic = result['data'];
+        Map<String, dynamic> data = {};
+        if (dataDynamic is Map) {
+          data = Map<String, dynamic>.from(dataDynamic as Map);
+        }
+
+        // Extract token from response (same as login)
+        String token = (data['accessToken'] as String?) ??
+            (data['token'] as String?) ??
+            ((data['user'] is Map)
+                ? (data['user'] as Map)['accessToken'] as String?
+                : null) ??
+            ((data['customer'] is Map)
+                ? (data['customer'] as Map)['accessToken'] as String?
+                : null) ??
+            '';
+
+        final prefs = await SharedPreferences.getInstance();
+        isLoggedIn.value = true;
+
+        if (token.isNotEmpty) {
+          await prefs.setString('accessToken', token);
+          accessToken.value = token;
+        }
+
+        // Save user details (same as login)
+        await _saveUserDetails(data, prefs);
+
+        // Handle cookie if present (same as login)
+        if (result['cookie'] is String &&
+            (result['cookie'] as String).isNotEmpty) {
+          final cookieValue = result['cookie'] as String;
+          await prefs.setString('sessionCookie', cookieValue);
+          sessionCookie.value = cookieValue;
+
+          if (token.isEmpty) {
+            final cookieToken = _extractTokenFromCookie(cookieValue);
+            if (cookieToken.isNotEmpty) {
+              token = cookieToken;
+              await prefs.setString('accessToken', token);
+              accessToken.value = token;
+            }
+          }
+        }
+
+        // Fetch and save complete user details (same as login)
+        final userResult = await _apiController.fetchUserDetails();
+        if (userResult['success'] == true) {
+          final userDataDynamic = userResult['data'];
+          if (userDataDynamic is Map) {
+            final userData = Map<String, dynamic>.from(userDataDynamic);
+            await _saveUserDetails(userData, prefs);
+          }
+        }
+
         return true;
       } else {
-        error.value = result['message'] ?? 'Registration failed';
+        // Handle error response (same as login)
+        final message = (result['message'] as String?) ??
+            (result['error'] as String?) ??
+            'Registration failed';
+        error.value = message;
         return false;
       }
     } catch (e) {
-      error.value = 'An unexpected error occurred. Please try again.';
+      const message = 'An unexpected error occurred. Please try again.';
+      error.value = message;
       return false;
     } finally {
       isLoading.value = false;
@@ -135,6 +220,11 @@ class AuthController extends GetxController {
       });
 
       if (result['success'] == true) {
+        final message = (result['message'] as String?)?.trim();
+        if (message != null && message.isNotEmpty) {
+          AppSnackbar.success(message);
+        }
+
         final dataDynamic = result['data'];
         Map<String, dynamic> data = {};
         if (dataDynamic is Map) {
@@ -156,6 +246,8 @@ class AuthController extends GetxController {
 
         await prefs.setString('accessToken', token);
         accessToken.value = token;
+
+        await _saveUserDetails(data, prefs);
 
         if (result['cookie'] is String &&
             (result['cookie'] as String).isNotEmpty) {
@@ -184,11 +276,15 @@ class AuthController extends GetxController {
 
         return true;
       } else {
-        error.value = result['message'] ?? 'Login failed';
+        final message = (result['message'] as String?) ??
+            (result['error'] as String?) ??
+            'Login failed';
+        error.value = message;
         return false;
       }
     } catch (e) {
-      error.value = 'An unexpected error occurred. Please try again.';
+      const message = 'An unexpected error occurred. Please try again.';
+      error.value = message;
       return false;
     } finally {
       isLoading.value = false;
@@ -198,12 +294,15 @@ class AuthController extends GetxController {
   Future<void> _saveUserDetails(
       Map<String, dynamic> data, SharedPreferences prefs) async {
     final userData = _extractUserData(data);
+    final userCustomerId = userData['customerId'] ?? '';
     firstName.value = userData['firstName'] ?? '';
     lastName.value = userData['lastName'] ?? '';
     email.value = userData['email'] ?? '';
     mobilePhone.value = userData['mobilePhone'] ?? '';
     userRole.value = userData['userRole'] ?? 'Customer';
+    customerId.value = userCustomerId;
 
+    await prefs.setString('customerId', userCustomerId);
     await prefs.setString('firstName', firstName.value);
     await prefs.setString('lastName', lastName.value);
     await prefs.setString('email', email.value);
@@ -237,6 +336,7 @@ class AuthController extends GetxController {
       payload = Map<String, dynamic>.from(payload['customer'] as Map);
     }
     return {
+      'customerId': payload['id']?.toString() ?? payload['customerId']?.toString() ?? '',
       'firstName': payload['firstName']?.toString() ?? '',
       'lastName': payload['lastName']?.toString() ?? '',
       'email': payload['email']?.toString() ?? '',
@@ -253,6 +353,7 @@ class AuthController extends GetxController {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('accessToken');
     await prefs.remove('sessionCookie');
+    await prefs.remove('customerId');
     await prefs.remove('firstName');
     await prefs.remove('lastName');
     await prefs.remove('email');
@@ -260,6 +361,7 @@ class AuthController extends GetxController {
     await prefs.remove('userRole');
     accessToken.value = '';
     sessionCookie.value = '';
+    customerId.value = '';
     firstName.value = '';
     lastName.value = '';
     email.value = '';

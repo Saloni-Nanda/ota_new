@@ -35,10 +35,6 @@ class _HotelsListPageState extends State<HotelsListPage> {
   /// The current city being searched/displayed. Always passed to the API.
   String? _cityFilter;
 
-  /// Keeps the text that is currently in the search bar so we know what city
-  /// to submit when the user taps the search icon again.
-  String _pendingSearchText = '';
-
   @override
   void initState() {
     super.initState();
@@ -121,42 +117,6 @@ class _HotelsListPageState extends State<HotelsListPage> {
     }
   }
 
-  // ── Search icon tap ───────────────────────────────────────────────────────
-  /// This is called both from [HotelSearchBar.onSearchIconTap] and from
-  /// [HotelSearchBar.onSearch] (enter key). It always:
-  ///   1. Takes the current text in the bar as the new city.
-  ///   2. Updates [_cityFilter] and [_filters].
-  ///   3. Calls [_loadHotels] so the API is called with the new city.
-  Future<void> _onSearchIconTap() async {
-    final q = _pendingSearchText.trim();
-    if (q.isEmpty) return;
-
-    // Update city filter with the typed value.
-    setState(() {
-      _cityFilter = q;
-      _filters    = _filters.copyWith(city: q, searchQuery: '');
-    });
-
-    await LatestSearchService().saveCity(city: q, fromHomePage: false);
-    _loadHotels(reset: true);
-  }
-
-  /// Called when user presses Enter / taps search in the keyboard — same
-  /// behaviour as tapping the search icon.
-  Future<void> _onSearch(String query) async {
-    final q = query.trim();
-    if (q.isEmpty) return;
-
-    setState(() {
-      _cityFilter          = q;
-      _pendingSearchText   = q;
-      _filters             = _filters.copyWith(city: q, searchQuery: '');
-    });
-
-    await LatestSearchService().saveCity(city: q, fromHomePage: false);
-    _loadHotels(reset: true);
-  }
-
   void _onFilterApply(HotelFilters filters) {
     setState(() {
       // Keep the current city filter even after applying other filters.
@@ -222,43 +182,20 @@ class _HotelsListPageState extends State<HotelsListPage> {
               fontSize:   18,
               fontWeight: FontWeight.w700),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.filter_list_rounded, color: Colors.white),
+            onPressed: _openFilterSheet,
+          ),
+        ],
       ),
       body: Column(
         children: [
-          // ── Search bar ───────────────────────────────────────────────────
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: HotelSearchBar(
-              // Preserve typed city when navigating back.
-              initialQuery: _cityFilter ?? '',
-              onSearch: _onSearch,
-              onQueryChangedDebounced: (q) {
-                _pendingSearchText = q;
-              },
-              onSearchIconTap: _onSearchIconTap,
-              onFilterTap: _openFilterSheet,
-              showFilters: true,
-              activeFilterCount: _activeFilterCount,
-              hintText: _cityFilter != null
-                  ? 'Search in $_cityFilter...'
-                  : 'Search hotels...',
-              onGetSuggestions: (query) async {
-                return _apiController.autocompleteCities(query);
-              },
-              onGetLatest: () async {
-                return LatestSearchService()
-                    .getLatestCities(fromHomePage: false);
-              },
-            ),
-          ),
-          const SizedBox(height: 5),
-
           // ── City chip + active filter chips ─────────────────────────────
           if (_cityFilter != null || _activeFilterCount > 0)
             Container(
               color:   Colors.white,
-              padding: const EdgeInsets.only(left: 16, right: 16, bottom: 10),
+              padding: const EdgeInsets.only(left: 16, right: 16, bottom: 10, top: 12),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -267,7 +204,7 @@ class _HotelsListPageState extends State<HotelsListPage> {
                       _FilterChip(
                         label:    '📍 City: $_cityFilter',
                         // Removing the city chip only clears the chip display;
-                        // the search bar retains what the user typed.
+                        // the city remains in filters
                         onRemove: () {
                           setState(() {
                             _cityFilter = null;

@@ -48,19 +48,15 @@ class _RoomScreenState extends State<RoomScreen> {
 
     // React to hotel changes made externally (e.g. from empty-state picker
     // in RoomsListWidget) — but skip if same hotel is already loaded
-    _hotelWorker = ever(
-      Get.find<HotelController>().selectedHotel,
-      (hotel) {
-        if (hotel == null) return;
-        final newCode =
-            (hotel['code'] ?? hotel['id'] ?? '').toString();
-        // Only reload if the hotel actually changed
-        if (newCode != _loadedPropertyCode) {
-          _loadedPropertyCode = '';
-          _loadDataFromHotelController();
-        }
-      },
-    );
+    _hotelWorker = ever(Get.find<HotelController>().selectedHotel, (hotel) {
+      if (hotel == null) return;
+      final newCode = (hotel['code'] ?? hotel['id'] ?? '').toString();
+      // Only reload if the hotel actually changed
+      if (newCode != _loadedPropertyCode) {
+        _loadedPropertyCode = '';
+        _loadDataFromHotelController();
+      }
+    });
 
     _loadDataFromHotelController();
   }
@@ -100,9 +96,8 @@ class _RoomScreenState extends State<RoomScreen> {
         return;
       }
 
-      final currentCode =
-          (selectedHotel['code'] ?? selectedHotel['id'] ?? '')
-              .toString();
+      final currentCode = (selectedHotel['code'] ?? selectedHotel['id'] ?? '')
+          .toString();
 
       if (_loadedPropertyCode == currentCode && data.isNotEmpty) {
         return;
@@ -110,19 +105,22 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final hotelConfig =
           selectedHotel['config'] as Map<String, dynamic>? ?? {};
-      BrandingColors.load(primary: hotelConfig['branding']?['primaryColor'], secondary: hotelConfig['branding']?['secondaryColor']);
+      BrandingColors.load(
+        primary: hotelConfig['branding']?['primaryColor'],
+        secondary: hotelConfig['branding']?['secondaryColor'],
+      );
 
       setState(() {
         data = Map<String, dynamic>.from(hotelConfig);
         _errorMessage = null;
 
-       
-        propertyCode = (selectedHotel['code'] ??
-                hotelConfig['code'] ??
-                hotelConfig['propertyDetails']?['code'] ??
-                selectedHotel['id'] ??
-                '')
-            .toString();
+        propertyCode =
+            (selectedHotel['code'] ??
+                    hotelConfig['code'] ??
+                    hotelConfig['propertyDetails']?['code'] ??
+                    selectedHotel['id'] ??
+                    '')
+                .toString();
 
         hotelName = selectedHotel['name']?.toString() ?? '';
         _loadedPropertyCode = propertyCode;
@@ -133,12 +131,12 @@ class _RoomScreenState extends State<RoomScreen> {
             hotelConfig['propertyVideos'] as Map<String, dynamic>?;
 
         final localLoyaltyProgram =
-            _propertyDetails?['loyaltyProgramConfig']
-                as Map<String, dynamic>?;
+            _propertyDetails?['loyaltyProgramConfig'] as Map<String, dynamic>?;
         final localCreationConfig =
             localLoyaltyProgram?['CreationLoyaltyConfig']
                 as Map<String, dynamic>?;
-        _loyaltyConfig = localCreationConfig ??
+        _loyaltyConfig =
+            localCreationConfig ??
             hotelConfig['loyaltyConfig'] as Map<String, dynamic>?;
       });
 
@@ -159,15 +157,13 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _fetchRoomsFromAPI() async {
     // ── Resolve the current property code ──────────────────────────────
     // Priority: AppSearchController payload > local propertyCode field
-    final searchController =
-        Get.find<search_ctrl.AppSearchController>();
+    final searchController = Get.find<search_ctrl.AppSearchController>();
 
     String effectivePropertyCode = propertyCode;
 
     if (searchController.hasSearchPayload()) {
       final payloadCode =
-          searchController.getSearchPayload()['propertyCode']
-              as String?;
+          searchController.getSearchPayload()['propertyCode'] as String?;
       if (payloadCode != null && payloadCode.isNotEmpty) {
         effectivePropertyCode = payloadCode;
       }
@@ -183,25 +179,30 @@ class _RoomScreenState extends State<RoomScreen> {
 
     if (searchController.hasSearchPayload()) {
       final rawPayload = Map<String, dynamic>.from(
-          searchController.getSearchPayload());
+        searchController.getSearchPayload(),
+      );
       payload = {
         'propertyCode': effectivePropertyCode,
         'startDate': rawPayload['startDate'] as String? ?? '',
         'endDate': rawPayload['endDate'] as String? ?? '',
         'location': rawPayload['location'] as String? ?? '',
-        'numberOfRooms': rawPayload['numberOfRooms'] as int? ??
+        'numberOfRooms':
+            rawPayload['numberOfRooms'] as int? ??
             (rawPayload['guests'] is Map<String, dynamic>
                 ? (rawPayload['guests']['rooms'] as int? ??
-                    (rawPayload['guests']['roomsArray'] as List?)?.length ?? 1)
+                      (rawPayload['guests']['roomsArray'] as List?)?.length ??
+                      1)
                 : 1),
-        'guests': rawPayload['guests'] as Map<String, dynamic>? ?? {
-          'adults': 1,
-          'children': 0,
-          'rooms': 1,
-          'roomsArray': [
-            {'adults': 1, 'children': 0, 'childAges': <int>[]},
-          ],
-        },
+        'guests':
+            rawPayload['guests'] as Map<String, dynamic>? ??
+            {
+              'adults': 1,
+              'children': 0,
+              'rooms': 1,
+              'roomsArray': [
+                {'adults': 1, 'children': 0, 'childAges': <int>[]},
+              ],
+            },
         'promocode': rawPayload['promocode'] as String? ?? '',
         //'deviceType': 'mobile',
       };
@@ -215,19 +216,23 @@ class _RoomScreenState extends State<RoomScreen> {
           'startDate': rawPayload['startDate'] as String? ?? '',
           'endDate': rawPayload['endDate'] as String? ?? '',
           'location': rawPayload['location'] as String? ?? '',
-          'numberOfRooms': rawPayload['numberOfRooms'] as int? ??
+          'numberOfRooms':
+              rawPayload['numberOfRooms'] as int? ??
               (rawPayload['guests'] is Map<String, dynamic>
                   ? (rawPayload['guests']['rooms'] as int? ??
-                      (rawPayload['guests']['roomsArray'] as List?)?.length ?? 1)
+                        (rawPayload['guests']['roomsArray'] as List?)?.length ??
+                        1)
                   : 1),
-          'guests': rawPayload['guests'] as Map<String, dynamic>? ?? {
-            'adults': 1,
-            'children': 0,
-            'rooms': 1,
-            'roomsArray': [
-              {'adults': 1, 'children': 0, 'childAges': <int>[]},
-            ],
-          },
+          'guests':
+              rawPayload['guests'] as Map<String, dynamic>? ??
+              {
+                'adults': 1,
+                'children': 0,
+                'rooms': 1,
+                'roomsArray': [
+                  {'adults': 1, 'children': 0, 'childAges': <int>[]},
+                ],
+              },
           'promocode': rawPayload['promocode'] as String? ?? '',
           //'deviceType': 'mobile',
         };
@@ -259,10 +264,8 @@ class _RoomScreenState extends State<RoomScreen> {
           if (apiData['rooms'] != null) {
             data['rooms'] = apiData['rooms'];
           } else {
-            final selected =
-                Get.find<HotelController>().getSelectedHotel();
-            data['rooms'] =
-                selected?['config']?['rooms'] ?? [];
+            final selected = Get.find<HotelController>().getSelectedHotel();
+            data['rooms'] = selected?['config']?['rooms'] ?? [];
           }
 
           // ── Property details + loyalty ─────────────────────────────
@@ -281,28 +284,27 @@ class _RoomScreenState extends State<RoomScreen> {
               _loyaltyConfig = creationLoyaltyConfig;
             }
 
-            final videos = _propertyDetails?['propertyVideos']
-                as Map<String, dynamic>?;
+            final videos =
+                _propertyDetails?['propertyVideos'] as Map<String, dynamic>?;
             if (videos != null) {
               _propertyVideos = videos;
             }
           }
 
           final rooms =
-              (data['rooms'] as List<dynamic>?)
-                  ?.cast<Map<String, dynamic>>() ??
+              (data['rooms'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ??
               [];
           _errorMessage = rooms.isEmpty ? 'no_rooms' : null;
         } else {
-          final error = result['error']?.toString() ??
+          final error =
+              result['error']?.toString() ??
               result['message']?.toString() ??
               '';
           _errorMessage =
               (error.contains('Property not available') ||
-                      error.contains(
-                          'Property or configuration not found'))
-                  ? 'no_rooms'
-                  : 'server_error';
+                  error.contains('Property or configuration not found'))
+              ? 'no_rooms'
+              : 'server_error';
         }
         _isLoading = false;
       });
@@ -325,12 +327,10 @@ class _RoomScreenState extends State<RoomScreen> {
   void _onHotelSelectedFromEmptyState() {
     // Sync local propertyCode from the updated payload so the
     // next _fetchRoomsFromAPI call uses the right code
-    final searchController =
-        Get.find<search_ctrl.AppSearchController>();
+    final searchController = Get.find<search_ctrl.AppSearchController>();
     if (searchController.hasSearchPayload()) {
       final newCode =
-          searchController.getSearchPayload()['propertyCode']
-              as String?;
+          searchController.getSearchPayload()['propertyCode'] as String?;
       if (newCode != null && newCode.isNotEmpty) {
         // Reset _loadedPropertyCode so _loadDataFromHotelController
         // doesn't short-circuit on same-code guard
@@ -338,8 +338,7 @@ class _RoomScreenState extends State<RoomScreen> {
         propertyCode = newCode;
 
         // Also update hotelName from HotelController
-        final selected =
-            Get.find<HotelController>().getSelectedHotel();
+        final selected = Get.find<HotelController>().getSelectedHotel();
         if (selected != null) {
           hotelName = selected['name']?.toString() ?? hotelName;
         }
@@ -360,8 +359,7 @@ class _RoomScreenState extends State<RoomScreen> {
         return const SizedBox.shrink();
       case 'server_error':
         title = 'Something Went Wrong';
-        message =
-            'We\'re having trouble loading the rooms. Please try again.';
+        message = 'We\'re having trouble loading the rooms. Please try again.';
         iconData = Icons.error_outline;
         break;
       case 'config_error':
@@ -411,8 +409,7 @@ class _RoomScreenState extends State<RoomScreen> {
             const SizedBox(height: 8),
             Text(
               message,
-              style: const TextStyle(
-                  fontSize: 14, color: Colors.grey),
+              style: const TextStyle(fontSize: 14, color: Colors.grey),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -448,21 +445,21 @@ class _RoomScreenState extends State<RoomScreen> {
     final authCtrl = Get.find<AuthController>();
     if (!authCtrl.isLoggedIn.value) {
       Future.microtask(() {
-        AppSnackbar.info('Login required to view rooms');
-        Get.offNamed(AppRoutes.login);
+        AuthController.to.ensureLoggedIn(
+          message: 'Login required to view rooms',
+          redirectTo: AppRoutes.rooms,
+          args: Get.arguments,
+        );
       });
       return const Scaffold(body: SizedBox.shrink());
     }
 
     if (data.isEmpty && !_isLoading && _errorMessage == null) {
-      return const Scaffold(
-          body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final rooms =
-        (data['rooms'] as List<dynamic>?)
-            ?.cast<Map<String, dynamic>>() ??
-        [];
+        (data['rooms'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ?? [];
 
     HotelController hotelController;
     try {
@@ -477,40 +474,34 @@ class _RoomScreenState extends State<RoomScreen> {
     List<Map<String, dynamic>> amenities = [];
 
     if (selectedHotel != null && selectedHotel['config'] != null) {
-      branding = selectedHotel['config']['branding']
-              as Map<String, dynamic>? ??
-          {};
+      branding =
+          selectedHotel['config']['branding'] as Map<String, dynamic>? ?? {};
       amenities =
           (selectedHotel['config']['amenities'] as List<dynamic>?)
               ?.cast<Map<String, dynamic>>() ??
           [];
     } else if (data.isNotEmpty) {
-      branding =
-          data['branding'] as Map<String, dynamic>? ?? {};
+      branding = data['branding'] as Map<String, dynamic>? ?? {};
       amenities =
-          (data['amenities'] as List<dynamic>?)
-              ?.cast<Map<String, dynamic>>() ??
+          (data['amenities'] as List<dynamic>?)?.cast<Map<String, dynamic>>() ??
           [];
     }
 
     final primaryColor = branding['primaryColor'] != null
-        ? Color(
-            int.parse(
-                branding['primaryColor'].replaceFirst('#', '0xff')))
+        ? Color(int.parse(branding['primaryColor'].replaceFirst('#', '0xff')))
         : AppColors.primary;
 
     int totalGuests = 1;
     try {
-      final searchController =
-          Get.find<search_ctrl.AppSearchController>();
+      final searchController = Get.find<search_ctrl.AppSearchController>();
       final payload = searchController.hasSearchPayload()
           ? searchController.getSearchPayload()
           : data['searchPayload'] as Map<String, dynamic>?;
       if (payload != null) {
-        final guests =
-            payload['guests'] as Map<String, dynamic>?;
+        final guests = payload['guests'] as Map<String, dynamic>?;
         if (guests != null) {
-          totalGuests = (guests['adults'] as int? ?? 0) +
+          totalGuests =
+              (guests['adults'] as int? ?? 0) +
               (guests['children'] as int? ?? 0);
           if (totalGuests == 0) totalGuests = 1;
         }
@@ -521,16 +512,15 @@ class _RoomScreenState extends State<RoomScreen> {
 
     // Decide what to show in the body
     // no_rooms is passed into RoomsListWidget so it can show the hotel picker
-    final showScreenError = _errorMessage != null &&
-        _errorMessage != 'no_rooms';
+    final showScreenError =
+        _errorMessage != null && _errorMessage != 'no_rooms';
 
     return Scaffold(
       backgroundColor: AppColors.background,
       extendBodyBehindAppBar: true,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(0),
-        child: AppBar(
-            backgroundColor: AppColors.primary, elevation: 0),
+        child: AppBar(backgroundColor: AppColors.primary, elevation: 0),
       ),
       body: Column(
         children: [
@@ -540,8 +530,7 @@ class _RoomScreenState extends State<RoomScreen> {
           // Search widget
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight:
-                  MediaQuery.of(context).size.height * 0.8,
+              maxHeight: MediaQuery.of(context).size.height * 0.8,
               minHeight: 80,
             ),
             child: SearchWidget(
@@ -575,20 +564,15 @@ class _RoomScreenState extends State<RoomScreen> {
                           isLoading: _isLoading,
                           onRefresh: _fetchRoomsFromAPI,
                           primaryColor: primaryColor,
-                          propertyId: data['propertyDetails']?['id']
-                                  ?.toString() ??
-                              '',
+                          propertyId:
+                              data['propertyDetails']?['id']?.toString() ?? '',
                           propertyDetails: _propertyDetails,
                           propertyVideos: _propertyVideos,
                           loyaltyConfig: _loyaltyConfig,
 
                           // NEW — hotel picker in empty state calls this
-                          onHotelSelected:
-                              _onHotelSelectedFromEmptyState,
+                          onHotelSelected: _onHotelSelectedFromEmptyState,
                         ),
-
-                     
-                       
                       ],
                     ),
                   ),
