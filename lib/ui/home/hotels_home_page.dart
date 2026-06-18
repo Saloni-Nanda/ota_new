@@ -1,6 +1,7 @@
 // hotels_home_page.dart
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/api_controller.dart';
@@ -49,7 +50,8 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
   final WishlistController _wishlistCtrl = Get.find<WishlistController>();
 
   int _activeFilterCount = 0;
-  int _selectedCategory = 0;
+  // Support multi-select category chips. Index 0 represents "All".
+  Set<int> _selectedCategories = {0};
   HotelFilters _currentFilters = const HotelFilters();
 
   // Keep filter UI stable when navigating back.
@@ -164,34 +166,64 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
   void _syncCategoryFromFilters(HotelFilters filters) {
     if (filters.propertyTypes.isEmpty) {
       // No property type filter selected → select "All" category
-      if (_selectedCategory != 0) {
-        setState(() => _selectedCategory = 0);
+      if (!(_selectedCategories.length == 1 && _selectedCategories.contains(0))) {
+        setState(() => _selectedCategories = {0});
       }
       return;
     }
 
-    // Find which category matches the first selected property type
-    final selectedType = filters.propertyTypes.first;
-    final matchingIndex = _categories.indexWhere(
-      (cat) => cat.apiValue == selectedType,
-    );
+    // Map selected property types to category indices. If multiple types
+    // are selected in the filters, reflect them on the chips.
+    final matchingIndices = <int>{};
+    for (final type in filters.propertyTypes) {
+      final idx = _categories.indexWhere((cat) => cat.apiValue == type);
+      if (idx != -1) matchingIndices.add(idx);
+    }
 
-    if (matchingIndex != -1 && _selectedCategory != matchingIndex) {
-      setState(() => _selectedCategory = matchingIndex);
-    } else if (matchingIndex == -1 && _selectedCategory != 0) {
-      // Selected property type doesn't match any category pill (e.g., multiple types selected)
-      setState(() => _selectedCategory = 0);
+    if (matchingIndices.isNotEmpty) {
+      if (setEquals(_selectedCategories, matchingIndices) == false) {
+        setState(() => _selectedCategories = matchingIndices);
+      }
+    } else {
+      if (!(_selectedCategories.length == 1 && _selectedCategories.contains(0))) {
+        setState(() => _selectedCategories = {0});
+      }
     }
   }
 
   /// Tap on a category pill → update filters and refresh hotel list
   void _onCategoryTap(int index) {
-    setState(() => _selectedCategory = index);
-    final cat = _categories[index].apiValue;
+    // Toggle behavior for multi-select chips. Index 0 = All (exclusive).
+    final newSelected = Set<int>.from(_selectedCategories);
+    if (index == 0) {
+      // Selecting "All" clears any specific selections
+      newSelected.clear();
+      newSelected.add(0);
+    } else {
+      // If "All" was selected, remove it when choosing specific types
+      if (newSelected.contains(0)) newSelected.remove(0);
 
-    // Update filters: if "All" is selected, clear property types; otherwise set single type
+      if (newSelected.contains(index)) {
+        newSelected.remove(index);
+      } else {
+        newSelected.add(index);
+      }
+
+      // If user deselected everything, fall back to All
+      if (newSelected.isEmpty) newSelected.add(0);
+    }
+
+    setState(() => _selectedCategories = newSelected);
+
+    // Build propertyTypes list from selected indices (exclude index 0)
+    final selectedTypes = newSelected
+        .where((i) => i != 0)
+        .map((i) => _categories[i].apiValue)
+        .whereType<String>()
+        .toList();
+
     final updatedFilters = _currentFilters.copyWith(
-      propertyTypes: cat != null ? [cat] : [],
+      propertyTypes: selectedTypes,
     );
 
     setState(() => _currentFilters = updatedFilters);
@@ -269,12 +301,12 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
         // Re-fetch home list with new filters applied
         _hotelCtrl.fetchHotelsFromApi(filters: filters);
       },
-      onClear: () {
+        onClear: () {
         final emptyFilters = const HotelFilters();
         setState(() {
           _currentFilters = emptyFilters;
           _activeFilterCount = 0;
-          _selectedCategory = 0; // Reset to "All" category
+          _selectedCategories = {0}; // Reset to "All" category
         });
         _hotelCtrl.fetchHotelsFromApi();
       },
@@ -318,7 +350,7 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
                         // Requirement: when tapping the X (clearing the search bar),
                         // remove ALL filters and fetch without city param.
                         setState(() {
-                          _selectedCategory = 0;
+                          _selectedCategories = {0};
                           _currentFilters = const HotelFilters();
                           _activeFilterCount = 0;
                         });
@@ -472,7 +504,7 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
         itemCount: _categories.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
-          final selected = _selectedCategory == i;
+          final selected = _selectedCategories.contains(i);
           return GestureDetector(
             onTap: () => _onCategoryTap(i),
             child: AnimatedContainer(
@@ -553,7 +585,7 @@ class _HotelsHomePageState extends State<HotelsHomePage> {
               setState(() {
                 _currentFilters = const HotelFilters();
                 _activeFilterCount = 0;
-                _selectedCategory = 0;
+                _selectedCategories = {0};
               });
               _hotelCtrl.fetchHotelsFromApi();
             },

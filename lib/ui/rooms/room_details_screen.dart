@@ -134,6 +134,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
   late List<String> images;
   int? _expandedPolicyIndex;
   final Map<int, GlobalKey> _policyKeys = {};
+  final Map<int, Set<int>> _enabledPromotionIndexes = {};
   OverlayEntry? _overlayEntry;
   final PageController _pageController = PageController();
   final ScrollController _scrollController = ScrollController();
@@ -209,6 +210,86 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
     if (mounted) setState(() => _expandedPolicyIndex = null);
   }
 
+  List<MapEntry<String, String>> _extractPolicySections(
+      Map<String, dynamic>? policy) {
+    if (policy == null) return [];
+
+    final sections = <MapEntry<String, String>>[];
+    void addSection(String title, String description) {
+      final text = description.trim();
+      if (text.isNotEmpty) sections.add(MapEntry(title, text));
+    }
+
+    final directDescription = policy['description']?.toString() ?? '';
+    if (directDescription.trim().isNotEmpty) {
+      addSection('Policy Details', directDescription);
+    }
+
+    for (final entry in policy.entries) {
+      if (entry.key == 'description') continue;
+      final value = entry.value;
+      if (value is Map) {
+        final desc = (value['description'] ?? value['text'] ?? '')
+            .toString()
+            .trim();
+        if (desc.isNotEmpty) {
+          addSection(_formatPolicyTitle(entry.key), desc);
+          continue;
+        }
+
+        final buffer = StringBuffer();
+        for (final nestedEntry in value.entries) {
+          if (nestedEntry.key == 'description' || nestedEntry.key == 'text') {
+            continue;
+          }
+          if (nestedEntry.value is String && nestedEntry.value.toString().trim().isNotEmpty) {
+            buffer.writeln(
+              '${_formatPolicyTitle(nestedEntry.key)}: ${nestedEntry.value}',
+            );
+          }
+        }
+        final combined = buffer.toString().trim();
+        if (combined.isNotEmpty) {
+          addSection(_formatPolicyTitle(entry.key), combined);
+        }
+      } else if (value is String) {
+        addSection(_formatPolicyTitle(entry.key), value);
+      }
+    }
+
+    return sections;
+  }
+
+  String _formatPolicyTitle(String key) {
+    final title = key.replaceAllMapped(
+      RegExp(r'([A-Z])'),
+      (match) => ' ${match.group(1)}',
+    );
+    return title
+        .replaceAll('_', ' ')
+        .trim()
+        .split(' ')
+        .map((word) => word.isEmpty
+            ? word
+            : '${word[0].toUpperCase()}${word.substring(1)}')
+        .join(' ');
+  }
+
+  bool _isPromotionEnabled(int planIndex, int promoIndex) {
+    return _enabledPromotionIndexes[planIndex]?.contains(promoIndex) ?? false;
+  }
+
+  void _togglePromotion(int planIndex, int promoIndex, bool enabled) {
+    setState(() {
+      final selected = _enabledPromotionIndexes.putIfAbsent(planIndex, () => <int>{});
+      if (enabled) {
+        selected.add(promoIndex);
+      } else {
+        selected.remove(promoIndex);
+      }
+    });
+  }
+
   /// No API call — just wipes the static session and rebuilds.
   void _handleLogout() {
     DiscountSession.clear();
@@ -279,14 +360,21 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
   // ─── Policy overlay ──────────────────────────────────────────────────────────
 
-  void _showPolicyOverlay(BuildContext ctx, String description, int index) {
+  void _showPolicyOverlay(
+    BuildContext ctx,
+    List<MapEntry<String, String>> sections,
+    int index,
+  ) {
     _removeOverlay();
     final key = _policyKeys[index];
     if (key == null) return;
     final box = key.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
     final pos = box.localToGlobal(Offset.zero);
-    final size = box.size;
+
+    // Position popup so it ends just above the arrow mark with small gap
+    final topPosition = pos.dy - 8 - 220;
+    final title = sections.length == 1 ? sections.first.key : 'Booking Conditions';
 
     _overlayEntry = OverlayEntry(
       builder: (_) => Stack(
@@ -300,7 +388,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             ),
           ),
           Positioned(
-            top: pos.dy + size.height + 8,
+            top: topPosition,
             right: 20,
             child: Material(
               elevation: 12,
@@ -308,77 +396,96 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
               shadowColor: AppColors.primary.withOpacity(0.15),
               child: Container(
                 width: MediaQuery.of(ctx).size.width - 120,
-                constraints: const BoxConstraints(maxWidth: 320),
+                constraints: const BoxConstraints(maxWidth: 320, maxHeight: 400),
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: AppColors.primary.withOpacity(0.1)),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            Icons.policy_rounded,
-                            size: 16,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Cancellation Policy',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textDark,
-                            ),
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: _removeOverlay,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: Colors.grey[100],
-                              borderRadius: BorderRadius.circular(8),
+                              color: AppColors.primary.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Icon(
-                              Icons.close_rounded,
+                              Icons.policy_rounded,
                               size: 16,
-                              color: Colors.grey[600],
+                              color: AppColors.primary,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[50],
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey[200]!),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: _removeOverlay,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: Colors.grey[100],
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 16,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: Text(
-                        description,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey[700],
-                          height: 1.6,
-                        ),
-                      ),
-                    ),
-                  ],
+                      const SizedBox(height: 14),
+                      ...sections.map((section) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              section.key,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.grey[50],
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey[200]!),
+                              ),
+                              child: Text(
+                                section.value,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.grey[700],
+                                  height: 1.6,
+                                ),
+                              ),
+                            ),
+                            if (section != sections.last) const SizedBox(height: 16),
+                          ],
+                        );
+                      }).toList(),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -386,7 +493,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
         ],
       ),
     );
-    Overlay.of(ctx).insert(_overlayEntry!);
+    Overlay.of(ctx)?.insert(_overlayEntry!);
     setState(() => _expandedPolicyIndex = index);
   }
 
@@ -407,7 +514,8 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
     if (_discountApplied) return;
 
     final emailCtrl = TextEditingController();
-    final nameCtrl = TextEditingController();
+    final firstNameCtrl = TextEditingController();
+    final lastNameCtrl = TextEditingController();
     final mobileCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
@@ -472,39 +580,23 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
                   // ── Fields ──
                   _buildFormField(
-                    controller: nameCtrl,
-                    label: 'Full Name',
-                    hint: 'Enter your name',
+                    controller: firstNameCtrl,
+                    label: 'First Name',
+                    hint: 'Enter first name',
                     icon: Icons.person_outline_rounded,
                     validator: (v) =>
                         (v == null || v.isEmpty) ? 'Required' : null,
                   ),
                   const SizedBox(height: 14),
                   _buildFormField(
-                    controller: emailCtrl,
-                    label: 'Email Address',
-                    hint: 'Enter your email',
-                    icon: Icons.email_outlined,
-                    keyboardType: TextInputType.emailAddress,
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return 'Required';
-                      if (!GetUtils.isEmail(v)) return 'Invalid email';
-                      return null;
-                    },
+                    controller: lastNameCtrl,
+                    label: 'Last Name',
+                    hint: 'Enter last name',
+                    icon: Icons.person_outline_rounded,
+                    validator: (v) =>
+                        (v == null || v.isEmpty) ? 'Required' : null,
                   ),
-                  const SizedBox(height: 14),
-                  _buildFormField(
-                    controller: mobileCtrl,
-                    label: 'Mobile Number',
-                    hint: 'Enter mobile',
-                    icon: Icons.phone_outlined,
-                    keyboardType: TextInputType.phone,
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return 'Required';
-                      if (v.length < 10) return 'Enter valid number';
-                      return null;
-                    },
-                  ),
+              
                   const SizedBox(height: 24),
 
                   // ── Buttons ──
@@ -539,7 +631,8 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                                   setDlg(() => _isLoadingDiscount = true);
 
                                   final email = emailCtrl.text.trim();
-                                  final name = nameCtrl.text.trim();
+                                  final firstName = firstNameCtrl.text.trim();
+                                  final lastName = lastNameCtrl.text.trim();
                                   final mobile = mobileCtrl.text.trim();
 
                                   // Step 1 — check if already a member
@@ -567,10 +660,9 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
                                   // Step 2 — not a member, register
                                   final regResult = await _callRegister(
-                                    email: email,
                                     propertyId: propertyId,
-                                    guestName: name,
-                                    mobileNumber: mobile,
+                                    firstName: firstName,
+                                    lastName: lastName,
                                   );
 
                                   if (mounted) {
@@ -666,31 +758,36 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
     required String email,
     required String propertyId,
   }) async {
-    // Delegate to ApiController
+    // Delegate to ApiController, using the displayed loyalty discount as fallback
+    final defaultPct = (_loyaltyData?['discountValue'] as num?)?.toInt() ?? 10;
     try {
       final api = Get.find<ApiController>();
-      final result = await api.checkLoyaltyDiscount(email: email, propertyId: propertyId);
+      final result = await api.checkLoyaltyDiscount(
+        email: email,
+        propertyId: propertyId,
+        defaultPercentage: defaultPct,
+      );
       return result;
     } catch (_) {
       return {'eligible': false};
     }
   }
 
-  /// Register with full metadata.
+  /// Register with first_name and last_name metadata.
   Future<Map<String, dynamic>> _callRegister({
-    required String email,
     required String propertyId,
-    required String guestName,
-    required String mobileNumber,
+    required String firstName,
+    required String lastName,
   }) async {
-    // Delegate to ApiController
+    // Delegate to ApiController, using the displayed loyalty discount as fallback
+    final defaultPct = (_loyaltyData?['discountValue'] as num?)?.toInt() ?? 10;
     try {
       final api = Get.find<ApiController>();
       final result = await api.registerLoyaltyGuest(
-        email: email,
         propertyId: propertyId,
-        guestName: guestName,
-        mobileNumber: mobileNumber,
+        firstName: firstName,
+        lastName: lastName,
+        defaultPercentage: defaultPct,
       );
       return result;
     } catch (_) {
@@ -1839,9 +1936,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
     required String propertyId,
     required int nights,
   }) {
-    final cancellationPolicy = plan.policy?['cancellationPolicy'];
-    final policyDescription =
-        (cancellationPolicy is Map ? cancellationPolicy['description']?.toString() : null) ?? '';
+    final policySections = _extractPolicySections(plan.policy);
     final touristTaxAmount =
         (plan.touristTax?['calculatedTaxAmount'] as num?)?.toDouble() ?? 0;
 
@@ -1915,10 +2010,10 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'TAX NOT INCLUDED · TOURISM FEE: ${plan.currencyCode} ${touristTaxAmount.toInt()} · PAY AT THE HOTEL',
+                  'TOURISM FEE: ${plan.currencyCode} ${touristTaxAmount.toInt()} · PAY AT THE HOTEL',
                   style: TextStyle(fontSize: 9, color: Colors.grey[500]),
                 ),
-                if (policyDescription.isNotEmpty) ...[
+                if (policySections.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   GestureDetector(
                     key: _policyKeys[planIndex],
@@ -1926,7 +2021,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                         ? _removeOverlay()
                         : _showPolicyOverlay(
                             context,
-                            policyDescription,
+                            policySections,
                             planIndex,
                           ),
                     child: Row(
@@ -2150,45 +2245,96 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
           // ── Geo-discount chips ─────────────────────────────
           if (plan.appliedDiscounts.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: plan.appliedDiscounts
-                    .map(
-                      (d) => Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.secondary.withOpacity(0.05),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.secondary.withOpacity(0.16)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.local_offer_rounded,
+                          size: 14,
+                          color: AppColors.secondary,
                         ),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondary.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: AppColors.secondary.withOpacity(0.2),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Promotions',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
                           ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ...plan.appliedDiscounts.asMap().entries.map((entry) {
+                      final promo = entry.value;
+                      final promoIndex = entry.key;
+                      final promoName = promo is Map
+                          ? (promo['promotionName']?.toString() ?? 'Promotion')
+                          : promo.toString();
+                      final promoValue = promo is Map
+                          ? promo['discountValue']?.toString() ?? ''
+                          : '';
+                      final enabled = _isPromotionEnabled(planIndex, promoIndex);
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              Icons.sell_rounded,
-                              size: 11,
-                              color: AppColors.secondary,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    promoName,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                  if (promoValue.isNotEmpty)
+                                    Text(
+                                      '$promoValue% off',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey[600],
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              '${d['promotionName'] ?? ''} (${d['discountValue']}% off)',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.secondary,
+                            Switch.adaptive(
+                              value: enabled,
+                              activeColor: AppColors.secondary,
+                              onChanged: (value) => _togglePromotion(
+                                planIndex,
+                                promoIndex,
+                                value,
                               ),
                             ),
                           ],
                         ),
+                      );
+                    }).toList(),
+                    Text(
+                      'Toggle promotion locally. No backend request is made.',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.grey[500],
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ],
+                ),
               ),
             ),
 

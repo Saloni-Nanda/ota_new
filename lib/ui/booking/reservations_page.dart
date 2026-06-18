@@ -5,6 +5,7 @@ import 'package:royalcontinent/controllers/api_controller.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/ui/booking/booking_details_page.dart';
 import 'package:royalcontinent/ui/booking/pre_checkin_page.dart';
+import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
 class ReservationsPage extends StatefulWidget {
@@ -223,60 +224,13 @@ class _ReservationsPageState extends State<ReservationsPage>
   Widget build(BuildContext context) {
     final authCtrl = Get.find<AuthController>();
     if (!authCtrl.isLoggedIn.value) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.lock_outline_rounded,
-                    size: 52, color: AppColors.primary.withOpacity(0.9)),
-                const SizedBox(height: 16),
-                const Text(
-                  'Please log in to view your reservations',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      authCtrl.ensureLoggedIn(
-                        message: 'Please log in to view your reservations',
-                        redirectTo: Get.currentRoute,
-                        args: Get.arguments,
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: const Text(
-                      'Login',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      Future.microtask(() {
+        authCtrl.ensureLoggedIn(
+          message: 'Please log in to view your reservations',
+          redirectTo: AppRoutes.reservations,
+        );
+      });
+      return const Scaffold(body: SizedBox.shrink());
     }
 
     final body = _isLoading
@@ -298,11 +252,11 @@ class _ReservationsPageState extends State<ReservationsPage>
       appBar: AppBar(
         elevation: 0,
         backgroundColor: AppColors.primary,
-        leading: IconButton(
-          onPressed: () => Get.back(),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: Colors.white, size: 20),
-        ),
+        // leading: IconButton(
+        //   onPressed: () => Get.back(),
+        //   icon: const Icon(Icons.arrow_back_ios_new_rounded,
+        //       color: Colors.white, size: 20),
+        // ),
         title: const Text(
           'My Reservations',
           style: TextStyle(

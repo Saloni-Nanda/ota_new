@@ -182,12 +182,12 @@ class _HotelsListPageState extends State<HotelsListPage> {
               fontSize:   18,
               fontWeight: FontWeight.w700),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.filter_list_rounded, color: Colors.white),
-            onPressed: _openFilterSheet,
-          ),
-        ],
+        // actions: [
+        //   IconButton(
+        //     icon: const Icon(Icons.filter_list_rounded, color: Colors.white),
+        //     onPressed: _openFilterSheet,
+        //   ),
+        // ],
       ),
       body: Column(
         children: [
@@ -205,14 +205,7 @@ class _HotelsListPageState extends State<HotelsListPage> {
                         label:    '📍 City: $_cityFilter',
                         // Removing the city chip only clears the chip display;
                         // the city remains in filters
-                        onRemove: () {
-                          setState(() {
-                            _cityFilter = null;
-                            _filters    = _filters.copyWith(
-                                city: null, country: null);
-                          });
-                          _loadHotels(reset: true);
-                        },
+          
                         color:   AppColors.primary,
                         bgColor: const Color(0xFFE6F1FB),
                       ),
@@ -344,13 +337,11 @@ class _HotelsListPageState extends State<HotelsListPage> {
 // ── Removable filter chip ─────────────────────────────────────────────────────
 class _FilterChip extends StatelessWidget {
   final String       label;
-  final VoidCallback onRemove;
   final Color        color;
   final Color        bgColor;
 
   const _FilterChip({
     required this.label,
-    required this.onRemove,
     required this.color,
     required this.bgColor,
   });
@@ -374,7 +365,7 @@ class _FilterChip extends StatelessWidget {
                   color:      color)),
           const SizedBox(width: 6),
           GestureDetector(
-            onTap:  onRemove,
+      
             child:  Icon(Icons.close_rounded, size: 14, color: color),
           ),
         ],

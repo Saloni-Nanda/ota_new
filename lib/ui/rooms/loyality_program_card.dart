@@ -153,7 +153,8 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
     if (_isProgramJoined) return;
 
     final emailCtrl = TextEditingController();
-    final nameCtrl = TextEditingController();
+    final firstNameCtrl = TextEditingController();
+    final lastNameCtrl = TextEditingController();
     final mobileCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
@@ -204,39 +205,23 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                   ),
                   const SizedBox(height: 20),
                   _buildFormField(
-                    controller: nameCtrl,
-                    label: 'Full Name',
-                    hint: 'Enter your name',
+                    controller: firstNameCtrl,
+                    label: 'First Name',
+                    hint: 'Enter first name',
                     icon: Icons.person_outline_rounded,
                     validator: (v) =>
                         (v == null || v.isEmpty) ? 'Required' : null,
                   ),
                   const SizedBox(height: 14),
                   _buildFormField(
-                    controller: emailCtrl,
-                    label: 'Email Address',
-                    hint: 'Enter your email',
-                    icon: Icons.email_outlined,
-                    keyboardType: TextInputType.emailAddress,
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return 'Required';
-                      if (!GetUtils.isEmail(v)) return 'Invalid email';
-                      return null;
-                    },
+                    controller: lastNameCtrl,
+                    label: 'Last Name',
+                    hint: 'Enter last name',
+                    icon: Icons.person_outline_rounded,
+                    validator: (v) =>
+                        (v == null || v.isEmpty) ? 'Required' : null,
                   ),
-                  const SizedBox(height: 14),
-                  _buildFormField(
-                    controller: mobileCtrl,
-                    label: 'Mobile Number',
-                    hint: 'Enter mobile',
-                    icon: Icons.phone_outlined,
-                    keyboardType: TextInputType.phone,
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return 'Required';
-                      if (v.length < 10) return 'Enter valid number';
-                      return null;
-                    },
-                  ),
+                 
                   const SizedBox(height: 24),
                   // Buttons with proper alignment
                   Row(
@@ -270,7 +255,8 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                                   setDlg(() => _isLoading = true);
 
                                   final email = emailCtrl.text.trim();
-                                  final name = nameCtrl.text.trim();
+                                  final firstName = firstNameCtrl.text.trim();
+                                  final lastName = lastNameCtrl.text.trim();
                                   final mobile = mobileCtrl.text.trim();
                                   final propertyId = widget.propertyId ?? '';
 
@@ -291,10 +277,9 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                                   }
 
                                   final regResult = await _callRegister(
-                                    email: email,
                                     propertyId: propertyId,
-                                    guestName: name,
-                                    mobileNumber: mobile,
+                                    firstName: firstName,
+                                    lastName: lastName,
                                   );
 
                                   setDlg(() => _isLoading = false);
@@ -386,25 +371,28 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
   }) async {
     try {
       final api = Get.find<ApiController>();
-      return await api.checkLoyaltyDiscount(email: email, propertyId: propertyId);
+      return await api.checkLoyaltyDiscount(
+        email: email,
+        propertyId: propertyId,
+        defaultPercentage: widget.discountValue, // use displayed value as fallback
+      );
     } catch (_) {
       return {'eligible': false};
     }
   }
 
   Future<Map<String, dynamic>> _callRegister({
-    required String email,
     required String propertyId,
-    required String guestName,
-    required String mobileNumber,
+    required String firstName,
+    required String lastName,
   }) async {
     try {
       final api = Get.find<ApiController>();
       return await api.registerLoyaltyGuest(
-        email: email,
         propertyId: propertyId,
-        guestName: guestName,
-        mobileNumber: mobileNumber,
+        firstName: firstName,
+        lastName: lastName,
+        defaultPercentage: widget.discountValue, // use displayed value as fallback
       );
     } catch (_) {
       return {'eligible': false, 'message': 'Network error. Try again.'};
@@ -804,49 +792,43 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
                 inactiveTrackColor: Colors.grey[300],
               ),
             ),
-            // Join Program button
-            GestureDetector(
-              onTap: () {
-                if (!_isProgramJoined) _openJoinFlow();
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
+            // Join Program button (status only; switch opens the join flow)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: _isProgramJoined
+                    ? Colors.green.withOpacity(0.1)
+                    : Colors.grey[100],
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
                   color: _isProgramJoined
-                      ? Colors.green.withOpacity(0.1)
-                      : Colors.grey[100],
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
+                      ? Colors.green
+                      : theme.AppColors.secondary.withOpacity(0.3),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _isProgramJoined
+                        ? Icons.check_circle
+                        : Icons.add_circle_outline,
+                    size: 16,
                     color: _isProgramJoined
                         ? Colors.green
-                        : theme.AppColors.secondary.withOpacity(0.3),
+                        : theme.AppColors.secondary,
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isProgramJoined
-                          ? Icons.check_circle
-                          : Icons.add_circle_outline,
-                      size: 16,
-                      color: _isProgramJoined
-                          ? Colors.green
-                          : theme.AppColors.secondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _isProgramJoined ? 'Joined ✓' : 'Join Program',
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: _isProgramJoined
-                              ? Colors.green
-                              : theme.AppColors.secondary),
-                    ),
-                  ],
-                ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _isProgramJoined ? 'Joined ✓' : 'Join Program',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: _isProgramJoined
+                            ? Colors.green
+                            : theme.AppColors.secondary),
+                  ),
+                ],
               ),
             ),
             const Spacer(),
@@ -891,31 +873,7 @@ class _LoyaltyProgramCardState extends State<LoyaltyProgramCard> {
               ),
           ],
         ),
-        if (!_isProgramJoined)
-          Row(
-            children: [
-              GestureDetector(
-                onTap: _openJoinFlow,
-                child: RichText(
-                  text: TextSpan(
-                    text: 'Are you registered? ',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                    children: [
-                      TextSpan(
-                        text: 'Identify yourself',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.AppColors.secondary,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+
         if (_isProgramJoined) ...[
           const SizedBox(height: 6),
           Container(

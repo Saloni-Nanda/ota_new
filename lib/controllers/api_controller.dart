@@ -586,9 +586,13 @@ final response = await http
   }
 
   /// Check loyalty/discount eligibility for a guest (email + propertyId)
+  /// [defaultPercentage] is used as the fallback when the API response
+  /// does not include a discount value — it should match the value shown
+  /// on the loyalty card so both displays stay in sync.
   Future<Map<String, dynamic>> checkLoyaltyDiscount({
     required String email,
     required String propertyId,
+    int defaultPercentage = 10,
   }) async {
     try {
       final url = _buildUrl('/loyalty/guest/check-discount');
@@ -596,8 +600,8 @@ final response = await http
       final response = await http
           .post(
             Uri.parse(url),
-            headers: {'Content-Type': 'application/json'},
-            body: json.encode({'email': email, 'propertyId': propertyId}),
+            headers: _getAuthHeaders(),
+            body: json.encode({'propertyId': propertyId}),
           )
           .timeout(const Duration(seconds: 10));
 
@@ -607,14 +611,14 @@ final response = await http
 
         if (msg.contains('already registered')) {
           final pct =
-              (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
+              (data['data']?['discount']?['value'] as num?)?.toInt() ?? defaultPercentage;
           return {'eligible': true, 'percentage': pct};
         }
 
         if (data['success'] == true && data['data'] != null) {
           final d = data['data'];
           if (d['isLoyaltyMember'] == true) {
-            final pct = (d['discount']?['value'] as num?)?.toInt() ?? 10;
+            final pct = (d['discount']?['value'] as num?)?.toInt() ?? defaultPercentage;
             return {'eligible': true, 'percentage': pct};
           }
         }
@@ -623,26 +627,28 @@ final response = await http
     return {'eligible': false};
   }
 
-  /// Register a loyalty guest (includes metadata)
+  /// Register a loyalty guest (includes metadata with first_name and last_name)
+  /// [defaultPercentage] is used as the fallback when the API response
+  /// does not include a discount value — it should match the value shown
+  /// on the loyalty card so both displays stay in sync.
   Future<Map<String, dynamic>> registerLoyaltyGuest({
-    required String email,
     required String propertyId,
-    required String guestName,
-    required String mobileNumber,
+    required String firstName,
+    required String lastName,
+    int defaultPercentage = 10,
   }) async {
     try {
-      final url = _buildUrl('/loyalty/guest/check-discount');
+      final url = _buildUrl('/loyalty/guest/register');
 
       final response = await http
           .post(
             Uri.parse(url),
-            headers: {'Content-Type': 'application/json'},
+            headers: _getAuthHeaders(),
             body: json.encode({
-              'email': email,
               'propertyId': propertyId,
               'metadata': {
-                'Guest Name': guestName,
-                'Mobile Number': mobileNumber,
+                'first_name': firstName,
+                'last_name': lastName,
               },
             }),
           )
@@ -654,13 +660,13 @@ final response = await http
 
         if (msg.contains('already registered')) {
           final pct =
-              (data['data']?['discount']?['value'] as num?)?.toInt() ?? 10;
+              (data['data']?['discount']?['value'] as num?)?.toInt() ?? defaultPercentage;
           return {'eligible': true, 'percentage': pct};
         }
 
         if (data['success'] == true) {
           final d = data['data'];
-          final pct = (d?['discount']?['value'] as num?)?.toInt() ?? 10;
+          final pct = (d?['discount']?['value'] as num?)?.toInt() ?? defaultPercentage;
           return {'eligible': true, 'percentage': pct};
         }
 
@@ -1052,13 +1058,11 @@ final response = await http
   }
 
   /// Fetch authenticated user details.
-
   ///
-  /// Uses the legacy `/ota/users` endpoint first and falls back to `/users`
-  /// if the first endpoint is unavailable.
+  /// Uses the `/ota/users` endpoint.
   Future<Map<String, dynamic>> fetchUserDetails() async {
     try {
-      final candidatePaths = ['/ota/users'];
+      final candidatePaths = ['/customer/me'];
       Map<String, dynamic>? lastError;
 
       for (final path in candidatePaths) {
@@ -1071,7 +1075,33 @@ final response = await http
           final decoded = json.decode(response.body);
 
           if (response.statusCode == 200 && decoded['success'] == true) {
-            return {'success': true, 'data': decoded['data']};
+            // Add a convenience field `loyaltyPrograms` built from
+            // `CreationGuest` so UI code can read a flattened list.
+            final raw = decoded['data'] as Map<String, dynamic>? ?? {};
+            final transformed = Map<String, dynamic>.from(raw);
+
+            try {
+              final creation = (raw['CreationGuest'] as List?) ?? [];
+              final loyaltyPrograms = creation.map((cg) {
+                final m = cg as Map<String, dynamic>;
+                final cfg = (m['CreationLoyaltyConfig'] as Map<String, dynamic>?) ?? {};
+
+                return {
+                  'id': cfg['id'] ?? m['creationLoyaltyConfigId'] ?? m['id'],
+                  'guestLevel': m['guestLevel'],
+                  'noOfBookings': m['noOfBookings'],
+                  'metaData': m['metaData'] ?? {},
+                  'creationLoyaltyConfigId': m['creationLoyaltyConfigId'],
+                  'creationLoyaltyConfig': cfg,
+                };
+              }).toList(growable: false);
+
+              transformed['loyaltyPrograms'] = loyaltyPrograms;
+            } catch (_) {
+              // Ignore transform errors and fall back to raw data
+            }
+
+            return {'success': true, 'data': transformed};
           }
 
           lastError = {
@@ -1091,6 +1121,60 @@ final response = await http
           {'success': false, 'error': 'Failed to fetch user details'};
     } catch (e) {
       return {'success': false, 'error': 'Error: $e'};
+    }
+  }
+
+  /// Same as [fetchUserDetails] but also returns the raw HTTP [statusCode].
+  /// Used by AuthController to distinguish a real 401 (token expired/invalid)
+  /// from a network error or server failure — only 401 should trigger logout.
+  Future<Map<String, dynamic>> fetchUserDetailsWithStatus() async {
+    try {
+      final url = _buildUrl('/customer/me');
+      final response = await http
+          .get(Uri.parse(url), headers: _getAuthHeaders())
+          .timeout(const Duration(seconds: 15));
+
+      final decoded = json.decode(response.body);
+
+      if (response.statusCode == 200 && decoded['success'] == true) {
+        final raw = decoded['data'] as Map<String, dynamic>? ?? {};
+        final transformed = Map<String, dynamic>.from(raw);
+
+        try {
+          final creation = (raw['CreationGuest'] as List?) ?? [];
+          final loyaltyPrograms = creation.map((cg) {
+            final m = cg as Map<String, dynamic>;
+            final cfg = (m['CreationLoyaltyConfig'] as Map<String, dynamic>?) ?? {};
+
+            return {
+              'id': cfg['id'] ?? m['creationLoyaltyConfigId'] ?? m['id'],
+              'guestLevel': m['guestLevel'],
+              'noOfBookings': m['noOfBookings'],
+              'metaData': m['metaData'] ?? {},
+              'creationLoyaltyConfigId': m['creationLoyaltyConfigId'],
+              'creationLoyaltyConfig': cfg,
+            };
+          }).toList(growable: false);
+
+          transformed['loyaltyPrograms'] = loyaltyPrograms;
+        } catch (_) {}
+
+        return {
+          'success': true,
+          'statusCode': response.statusCode,
+          'data': transformed,
+        };
+      }
+
+      return {
+        'success': false,
+        'statusCode': response.statusCode,
+        'error': decoded['message'] ?? 'Failed to fetch user details',
+      };
+    } catch (e) {
+      // Network error, timeout, etc. — return statusCode 0 so caller
+      // knows this is NOT a 401 and should NOT logout.
+      return {'success': false, 'statusCode': 0, 'error': 'Error: $e'};
     }
   }
 

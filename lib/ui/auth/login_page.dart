@@ -50,9 +50,16 @@ class _LoginPageState extends State<LoginPage> {
       _authCtrl.setRedirect(route: null, args: null);
 
       if (redirectRoute != null && redirectRoute.isNotEmpty) {
-        // Build a proper back stack: main → destination
-  Get.offAllNamed(AppRoutes.main);          // clear stack, land on main
-  Get.toNamed(redirectRoute, arguments: redirectArgs); // push destination on top
+        if (redirectRoute == AppRoutes.reservations) {
+          Get.offAllNamed(AppRoutes.main, arguments: {'selectedIndex': 1});
+        } 
+        else if (redirectRoute == AppRoutes.profile) {
+          Get.offAllNamed(AppRoutes.main, arguments: {'selectedIndex': 2});
+        }
+        else {
+          Get.offAllNamed(AppRoutes.main);
+          Get.toNamed(redirectRoute, arguments: redirectArgs);
+        }
       } else {
         Get.offAllNamed(AppRoutes.main);
       }
@@ -73,7 +80,12 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return WillPopScope(
+      onWillPop: () async {
+        Get.offAllNamed(AppRoutes.main);
+        return false;
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
@@ -357,6 +369,7 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
+    )
     );
   }
 }

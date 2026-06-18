@@ -73,13 +73,25 @@ class HotelDetailsPage extends StatelessWidget {
                   _SectionLabel(text: 'Location'),
                   const SizedBox(height: 10),
                   _LocationCard(hotel: hotel),
-                  const SizedBox(height: 32),
-                  _ReserveButton(hotel: hotel),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
+            SliverToBoxAdapter(child: SizedBox(height: 16)),
           ],
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                top: BorderSide(color: AppColors.border),
+              ),
+            ),
+            child: _ReserveButton(hotel: hotel),
+          ),
         ),
       ),
     );
@@ -659,7 +671,7 @@ class _ReserveButtonState extends State<_ReserveButton> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(
         children: [
           // ── Explore Rooms ──────────────────────────────────────────────────

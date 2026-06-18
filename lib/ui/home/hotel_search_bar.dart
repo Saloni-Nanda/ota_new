@@ -382,9 +382,23 @@ class _HotelSearchBarState extends State<HotelSearchBar> {
         mainAxisSize: MainAxisSize.min, // Dynamic height - shrinks to content
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary),
+              ),
+              GestureDetector(
+                onTap: () {
+                  _focusNode.unfocus();
+                  setState(() {
+                    _latest = [];
+                  });
+                },
+                child: Icon(Icons.close_rounded, size: 16, color: AppColors.textMuted),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           if (showLoading)

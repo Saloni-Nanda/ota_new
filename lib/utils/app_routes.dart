@@ -10,6 +10,8 @@ import 'package:royalcontinent/ui/auth/login_page.dart';
 import 'package:royalcontinent/ui/auth/register_page.dart';
 import 'package:royalcontinent/ui/auth/forgot_password_page.dart';
 import 'package:royalcontinent/ui/main_navigation_page.dart';
+import 'package:royalcontinent/ui/booking/reservations_page.dart';
+import 'package:royalcontinent/ui/profile/profile_page.dart';
 import 'package:royalcontinent/ui/rooms/room_screen.dart';
 import 'package:royalcontinent/ui/rooms/room_details_screen.dart';
 import 'package:royalcontinent/ui/spa/spa_list_page.dart';
@@ -23,6 +25,7 @@ class AppRoutes {
   static const roomDetails = '/room-details';
   static const batchHotels = '/batch-hotels';
   static const wishlist = '/wishlist';
+  static const reservations = '/reservations';
   static const hotelDetails = '/hotel-details';
 
   static const spaList = '/spa-list';
@@ -35,12 +38,16 @@ class AppRoutes {
   static const forgotPassword = '/forgot-password';
   static const main = '/main';
 
+  static const profile ='/profile';
+
   static final routes = [
     GetPage(name: home, page: () => const HotelsHomePage()),
     GetPage(name: rooms, page: () => const RoomScreen()),
     GetPage(name: roomDetails, page: () => const RoomDetailsScreen()),
     GetPage(name: batchHotels, page: () => const HotelsListPage()),
     GetPage(name: wishlist, page: () => const WishlistPage()),
+    GetPage(name: reservations, page: () => const ReservationsPage()),
+    GetPage(name:profile, page: () => const ProfilePage()),
     GetPage(name: hotelDetails, page: () => const HotelDetailsPage()),
 
     GetPage(

@@ -5,6 +5,8 @@ import 'package:royalcontinent/controllers/api_controller.dart';
 import 'package:royalcontinent/controllers/search_controller.dart'
     as search_ctrl;
 import 'package:royalcontinent/controllers/hotel_controller.dart';
+import 'package:royalcontinent/controllers/auth_controller.dart';
+import 'package:royalcontinent/utils/app_routes.dart';
 import 'dart:convert';
 import 'payment_page.dart';
 import 'package:royalcontinent/ui/widgets/dialog.dart';
@@ -455,6 +457,18 @@ class _BookingPageState extends State<BookingPage>
 
   @override
   Widget build(BuildContext context) {
+    final authCtrl = Get.find<AuthController>();
+    if (!authCtrl.isLoggedIn.value) {
+      Future.microtask(() {
+        AuthController.to.ensureLoggedIn(
+          message: 'Please log in to continue',
+          redirectTo: Get.currentRoute.isNotEmpty ? Get.currentRoute : AppRoutes.login,
+          args: Get.arguments,
+        );
+      });
+      return const Scaffold(body: SizedBox.shrink());
+    }
+
     final addonsTotal = _calculateAddonsTotal();
 
     return PopScope(
@@ -1020,7 +1034,6 @@ class _BookingPageState extends State<BookingPage>
             label: 'Email Address',
             icon: Icons.mail_outline_rounded,
             keyboardType: TextInputType.emailAddress,
-            readOnly: widget.guestEmail != null,
             validator: (value) {
               if (value == null || value.isEmpty) {
                 return 'Please enter an email address';

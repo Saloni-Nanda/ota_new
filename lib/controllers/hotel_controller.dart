@@ -49,7 +49,7 @@ class HotelController extends GetxController {
         apiHotels.clear();
         apiHotels.addAll(response.properties);
       } else {
-        error.value = result['error'] ?? 'Failed to load hotels';
+        error.value = 'Try again with New Location';
       }
     } catch (e) {
       error.value = 'Error: $e';

@@ -5,6 +5,7 @@ import 'package:royalcontinent/ui/booking/reservations_page.dart';
 import 'package:royalcontinent/ui/home/hotels_home_page.dart';
 import 'package:royalcontinent/ui/home/hotels_list_page.dart';
 import 'package:royalcontinent/ui/profile/profile_page.dart';
+import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
 
 class MainNavigationPage extends StatefulWidget {
@@ -31,6 +32,15 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
     'My Bookings',
     'Profile',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final args = Get.arguments;
+    if (args is Map<String, dynamic> && args['selectedIndex'] is int) {
+      _selectedIndex = args['selectedIndex'] as int;
+    }
+  }
 
   void _onItemTapped(int index) {
     setState(() {

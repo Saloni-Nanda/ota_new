@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/auth_controller.dart';
-import 'package:royalcontinent/controllers/auth_controller.dart';
 import 'package:royalcontinent/ui/booking/reservations_page.dart';
 import 'package:royalcontinent/ui/notifications/notifications.dart';
+import 'package:royalcontinent/ui/profile/loyalty_programs_screen.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
 import 'package:royalcontinent/utils/app_snackbar.dart';
 import 'package:royalcontinent/utils/app_theme.dart';
@@ -14,65 +14,84 @@ class ProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authCtrl = Get.find<AuthController>();
-    if (!authCtrl.isLoggedIn.value) {
-      Future.microtask(() {
-        AppSnackbar.info('Please log in to view profile');
-        Get.offNamed(AppRoutes.login);
-      });
-      return const Scaffold(body: SizedBox.shrink());
-    }
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        slivers: [
-          _buildSliverAppBar(context, authCtrl),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildProfileCard(authCtrl),
-                  const SizedBox(height: 28),
-                  _buildSectionLabel('Account'),
-                  const SizedBox(height: 12),
-                  _buildMenuItem(
-                    icon: Icons.favorite_border_rounded,
-                    title: 'My Wishlist',
-                    subtitle: 'Saved hotels & offers',
-                    onTap: () => Get.toNamed(AppRoutes.wishlist),
-                  ),
-                  _buildMenuItem(
-                    icon: Icons.confirmation_number_outlined,
-                    title: 'My Bookings',
-                    subtitle: 'View & manage reservations',
-                    onTap: () => Get.to(() => const ReservationsPage()),
-                  ),
-                  _buildMenuItem(
-                    icon: Icons.notifications_outlined,
-                    title: 'Notifications',
-                    subtitle: 'Alerts & updates',
-                    onTap: () => Get.to(() => const NotificationsPage()),
-                  ),
-                  const SizedBox(height: 28),
-                  _buildSectionLabel('Session'),
-                  const SizedBox(height: 12),
-                  _buildMenuItem(
-                    icon: Icons.logout_rounded,
-                    title: 'Logout',
-                    subtitle: 'Sign out of your account',
-                    iconColor: Colors.red.shade400,
-                    onTap: () => _showLogoutDialog(context, authCtrl),
-                    showChevron: false,
-                  ),
-                ],
+    // Reactive guard: re-evaluates when isLoggedIn or authInitialized changes
+    return Obx(() {
+      // Wait until _loadAuthState() has finished before deciding
+      if (!authCtrl.authInitialized.value) {
+        return const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        );
+      }
+
+      if (!authCtrl.isLoggedIn.value) {
+        Future.microtask(() {
+          authCtrl.ensureLoggedIn(
+            message: 'Please log in to view profile',
+            redirectTo: AppRoutes.profile,
+          );
+        });
+        return const Scaffold(body: SizedBox.shrink());
+      }
+
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: CustomScrollView(
+          slivers: [
+            _buildSliverAppBar(context, authCtrl),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildProfileCard(authCtrl),
+                    const SizedBox(height: 28),
+                    _buildSectionLabel('Account'),
+                    const SizedBox(height: 12),
+                    _buildMenuItem(
+                      icon: Icons.favorite_border_rounded,
+                      title: 'My Wishlist',
+                      subtitle: 'Saved hotels & offers',
+                      onTap: () => Get.toNamed(AppRoutes.wishlist),
+                    ),
+                    _buildMenuItem(
+                      icon: Icons.card_membership_outlined,
+                      title: 'Loyalty Programs',
+                      subtitle: 'View your loyalty cards & levels',
+                      onTap: () => Get.to(() => const LoyaltyProgramsScreen()),
+                    ),
+                    _buildMenuItem(
+                      icon: Icons.confirmation_number_outlined,
+                      title: 'My Bookings',
+                      subtitle: 'View & manage reservations',
+                      onTap: () => Get.offAllNamed(AppRoutes.main, arguments: {'selectedIndex': 1}),
+                    ),
+                    // _buildMenuItem(
+                    //   icon: Icons.notifications_outlined,
+                    //   title: 'Notifications',
+                    //   subtitle: 'Alerts & updates',
+                    //   onTap: () => Get.to(() => const NotificationsPage()),
+                    // ),
+                    const SizedBox(height: 28),
+                    _buildSectionLabel('Session'),
+                    const SizedBox(height: 12),
+                    _buildMenuItem(
+                      icon: Icons.logout_rounded,
+                      title: 'Logout',
+                      subtitle: 'Sign out of your account',
+                      iconColor: Colors.red.shade400,
+                      onTap: () => _showLogoutDialog(context, authCtrl),
+                      showChevron: false,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    });
   }
 
   Widget _buildSliverAppBar(BuildContext context, AuthController authCtrl) {
@@ -169,7 +188,7 @@ class ProfilePage extends StatelessWidget {
     return Obx(() {
       final displayName = authCtrl.fullName.isNotEmpty
           ? authCtrl.fullName
-          : 'Welcome back!';
+          : 'Welcome back, ${authCtrl.greetingName}';
       final subtitle = authCtrl.email.value.isNotEmpty
           ? authCtrl.email.value
           : authCtrl.displayRole;

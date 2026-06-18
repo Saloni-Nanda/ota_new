@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/api_controller.dart';
 import 'package:royalcontinent/controllers/hotel_controller.dart';
 import 'package:royalcontinent/utils/app_routes.dart';
+import 'package:royalcontinent/ui/spa/spa_list_page.dart';
 import 'package:royalcontinent/ui/booking/modify_booking_page.dart';
 import 'package:royalcontinent/ui/booking/cancel_booking_page.dart';
 import 'package:intl/intl.dart';
@@ -287,6 +288,23 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
     return true;
   }
 
+  bool get _showModifyButton {
+    if (_bookingData == null) return false;
+    final status = _bookingData!['bookingStatus'] as String?;
+    if (status?.toLowerCase() == 'cancelled') return false;
+    if (status?.toLowerCase() == 'checked_out') return false;
+    return true;
+  }
+
+  bool get _showCancelButton {
+    if (_bookingData == null) return false;
+    final status = _bookingData!['bookingStatus'] as String?;
+    if (status?.toLowerCase() == 'checked_in') return false;
+    if (status?.toLowerCase() == 'cancelled') return false;
+    if (status?.toLowerCase() == 'checked_out') return false;
+    return true;
+  }
+
   String get _effectivePropertyCode =>
       widget.propertyCode ??
       _bookingData?['propertyCode']?.toString() ??
@@ -382,67 +400,70 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
               const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Get.to(
-                      ModifyBookingPage(),
-                      arguments: {
-                        'bookingData': _bookingData,
-                        'propertyCode': _effectivePropertyCode,
-                      },
-                    )?.then((result) {
-                      if (result != null &&
-                          result['success'] == true) {
-                        final code = _effectiveBookingCode;
-                        final prop = _effectivePropertyCode;
-                        if (code.isNotEmpty && prop.isNotEmpty) {
-                          _loadBookingDetails(
-                            bookingCode: code,
-                            propertyCode: prop,
-                          );
+              if (_showModifyButton)
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Get.to(
+                        ModifyBookingPage(),
+                        arguments: {
+                          'bookingData': _bookingData,
+                          'propertyCode': _effectivePropertyCode,
+                        },
+                      )?.then((result) {
+                        if (result != null &&
+                            result['success'] == true) {
+                          final code = _effectiveBookingCode;
+                          final prop = _effectivePropertyCode;
+                          if (code.isNotEmpty && prop.isNotEmpty) {
+                            _loadBookingDetails(
+                              bookingCode: code,
+                              propertyCode: prop,
+                            );
+                          }
                         }
-                      }
-                    });
-                  },
-                  icon: const Icon(Icons.edit_rounded, size: 18),
-                  label: const Text(
-                    'Modify',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 14),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side:
-                        BorderSide(color: AppColors.primary, width: 1.5),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      });
+                    },
+                    icon: const Icon(Icons.edit_rounded, size: 18),
+                    label: const Text(
+                      'Modify',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 14),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side:
+                          BorderSide(color: AppColors.primary, width: 1.5),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _showCancelBookingDialog,
-                  icon: const Icon(Icons.cancel_rounded, size: 18),
-                  label: const Text(
-                    'Cancel',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 14),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFC62828),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+              if (_showModifyButton && _showCancelButton)
+                const SizedBox(width: 12),
+              if (_showCancelButton)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _showCancelBookingDialog,
+                    icon: const Icon(Icons.cancel_rounded, size: 18),
+                    label: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 14),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFC62828),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -760,8 +781,8 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                     _infoTile(
                         'Rate Plan', booking['ratePlanCode'] ?? '—',
                         icon: Icons.local_offer_rounded),
-                    _infoTile('Property Code',
-                        booking['propertyCode'] ?? '—',
+                    _infoTile(
+                        'Property Code', booking['propertyCode'] ?? '—',
                         icon: Icons.pin_drop_rounded, isLast: true),
                   ],
                 ),
@@ -815,13 +836,112 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                 child: _buildPriceSection(finalPrice, booking,
                     dailyBreakdown, taxBreakdown, promoBreakdown),
               ),
-              // _buildCard(
-              //   icon: Icons.info_outline_rounded,
-              //   title: 'Booking Info',
-              //   child: _buildBookingInfo(booking),
-              // ),
+              // ─── SPA CARD (Moved here as a separate prominent card) ───
+              _buildSpaCard(booking),
               if (_showActionButtons) const SizedBox(height: 8),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── SPA CARD (New prominent card for spa access) ──────────────────────
+
+  Widget _buildSpaCard(Map<String, dynamic> booking) {
+    final propCode = booking['propertyCode']?.toString() ?? '';
+    final propName = booking['hotelName']?.toString() ?? '';
+
+    if (propCode.isEmpty) return const SizedBox();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppColors.primary,
+            AppColors.primary.withValues(alpha:40),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF6A1B9A).withOpacity(0.3),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            Get.to(() => SpaListPage(), arguments: {
+              'propertyCode': propCode,
+              'propertyName': propName,
+            });
+          },
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.spa_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Spa & Wellness',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Explore spa services at $propName',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.white.withOpacity(0.8),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -871,7 +991,7 @@ class _BookingDetailsPageState extends State<BookingDetailsPage>
                 padding: const EdgeInsets.symmetric(
                     horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.18),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: color.withOpacity(0.5)),
                 ),

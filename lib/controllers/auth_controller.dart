@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:get/get.dart';
 import 'package:royalcontinent/controllers/wishlist_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +22,9 @@ class AuthController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxString error = ''.obs;
   final RxBool authInitialized = false.obs;
+  final Rxn<Map<String, dynamic>> user = Rxn<Map<String, dynamic>>();
+  /// Backwards-compatible alias used by older UI code.
+  Rxn<Map<String, dynamic>> get customerData => user;
 
   final ApiController _apiController = Get.find<ApiController>();
 
@@ -32,24 +37,41 @@ class AuthController extends GetxController {
   Future<void> _loadAuthState() async {
     final prefs = await SharedPreferences.getInstance();
 
-    accessToken.value = prefs.getString('accessToken') ?? '';
-    sessionCookie.value = prefs.getString('sessionCookie') ?? '';
-    customerId.value = prefs.getString('customerId') ?? '';
-    firstName.value = prefs.getString('firstName') ?? '';
-    lastName.value = prefs.getString('lastName') ?? '';
-    email.value = prefs.getString('email') ?? '';
-    mobilePhone.value = prefs.getString('mobilePhone') ?? '';
-    userRole.value = prefs.getString('userRole') ?? 'Customer';
+    // Step 1: Load everything from SharedPreferences immediately
+    accessToken.value  = prefs.getString('accessToken')  ?? '';
+    sessionCookie.value= prefs.getString('sessionCookie') ?? '';
+    customerId.value   = prefs.getString('customerId')   ?? '';
+    firstName.value    = prefs.getString('firstName')    ?? '';
+    lastName.value     = prefs.getString('lastName')     ?? '';
+    email.value        = prefs.getString('email')        ?? '';
+    mobilePhone.value  = prefs.getString('mobilePhone')  ?? '';
+    userRole.value     = prefs.getString('userRole')     ?? 'Customer';
 
     isLoggedIn.value = accessToken.value.isNotEmpty || sessionCookie.value.isNotEmpty;
 
+    // Step 2: Show the UI immediately with cached data
+    authInitialized.value = true;
+
+    // Load cached full user JSON if present
+    final userJson = prefs.getString('userData') ?? '';
+    if (userJson.isNotEmpty) {
+      try {
+        final parsed = json.decode(userJson) as Map<String, dynamic>;
+        user.value = Map<String, dynamic>.from(parsed);
+      } catch (_) {
+        user.value = null;
+      }
+    }
+
+    // Step 3: Silently refresh in background — only logout on explicit 401
     if (isLoggedIn.value) {
-      // Token exists — validate in background, THEN set initialized
-      final ok = await refreshCurrentUser();
-      if (!ok) await logout(showExpiredMessage: true);
-      authInitialized.value = true; // ← only delayed for logged-in users
-    } else {
-      authInitialized.value = true; // ← instant for logged-out users
+      final expired = await _isTokenExpired();
+      if (expired) {
+        await logout(showExpiredMessage: true);
+      } else {
+        // Refresh silently; ignore network/server errors (keep cached data)
+        await refreshCurrentUser();
+      }
     }
   }
 
@@ -62,9 +84,22 @@ class AuthController extends GetxController {
             Map<String, dynamic>.from(result['data']), prefs);
         return true;
       }
+      // API returned an error — keep cached data, don't logout
       return false;
     } catch (_) {
+      // Network error — keep cached data, don't logout
       return false;
+    }
+  }
+
+  /// Returns true ONLY when the server explicitly responds with 401 Unauthorized.
+  /// Network errors, 500s, timeouts etc. return false (keep the user logged in).
+  Future<bool> _isTokenExpired() async {
+    try {
+      final result = await _apiController.fetchUserDetailsWithStatus();
+      return result['statusCode'] == 401;
+    } catch (_) {
+      return false; // network error → assume token still valid
     }
   }
 
@@ -302,6 +337,20 @@ class AuthController extends GetxController {
     userRole.value = userData['userRole'] ?? 'Customer';
     customerId.value = userCustomerId;
 
+    // Store the full raw user object for screens that need more data
+    try {
+      final raw = (data.containsKey('user') && data['user'] is Map)
+          ? Map<String, dynamic>.from(data['user'] as Map)
+          : (data.containsKey('customer') && data['customer'] is Map)
+              ? Map<String, dynamic>.from(data['customer'] as Map)
+              : Map<String, dynamic>.from(data);
+      user.value = raw;
+      await prefs.setString('userData', json.encode(raw));
+    } catch (_) {
+      user.value = null;
+      await prefs.remove('userData');
+    }
+
     await prefs.setString('customerId', userCustomerId);
     await prefs.setString('firstName', firstName.value);
     await prefs.setString('lastName', lastName.value);
@@ -335,17 +384,63 @@ class AuthController extends GetxController {
     } else if (payload.containsKey('customer') && payload['customer'] is Map) {
       payload = Map<String, dynamic>.from(payload['customer'] as Map);
     }
+
+    final rawFirstName = payload['firstName']?.toString() ??
+        payload['first_name']?.toString() ??
+        '';
+    final rawLastName = payload['lastName']?.toString() ??
+        payload['last_name']?.toString() ??
+        '';
+    final rawFullName = payload['name']?.toString() ??
+        payload['fullName']?.toString() ??
+        payload['displayName']?.toString() ??
+        payload['userName']?.toString() ??
+        '';
+    final parsedName = _parseUserFullName(rawFullName);
+
+    final firstName = rawFirstName.isNotEmpty
+        ? rawFirstName
+        : parsedName['firstName'] ?? '';
+    final lastName = rawLastName.isNotEmpty
+        ? rawLastName
+        : parsedName['lastName'] ?? '';
+
     return {
-      'customerId': payload['id']?.toString() ?? payload['customerId']?.toString() ?? '',
-      'firstName': payload['firstName']?.toString() ?? '',
-      'lastName': payload['lastName']?.toString() ?? '',
-      'email': payload['email']?.toString() ?? '',
+      'customerId': payload['id']?.toString() ??
+          payload['customerId']?.toString() ??
+          '',
+      'firstName': firstName,
+      'lastName': lastName,
+      'email': payload['email']?.toString() ??
+          payload['userEmail']?.toString() ??
+          payload['emailAddress']?.toString() ??
+          payload['user_email']?.toString() ??
+          '',
       'mobilePhone': payload['mobilePhone']?.toString() ??
           payload['phone']?.toString() ??
+          payload['phoneNumber']?.toString() ??
+          payload['mobile']?.toString() ??
           '',
       'userRole': payload['role']?.toString() ??
           payload['userRole']?.toString() ??
+          payload['user_role']?.toString() ??
           'Customer',
+    };
+  }
+
+  Map<String, String> _parseUserFullName(String? fullName) {
+    if (fullName == null || fullName.trim().isEmpty) {
+      return {'firstName': '', 'lastName': ''};
+    }
+
+    final parts = fullName.trim().split(RegExp(r'\s+'));
+    if (parts.length == 1) {
+      return {'firstName': parts.first, 'lastName': ''};
+    }
+
+    return {
+      'firstName': parts.first,
+      'lastName': parts.sublist(1).join(' '),
     };
   }
 

@@ -732,6 +732,9 @@ class _RoyalRoomCardState extends State<_RoyalRoomCard>
   late AnimationController _pressController;
   late Animation<double> _scaleAnim;
 
+  // Local toggle state per promotion id → enabled/disabled (no API call)
+  final Map<String, bool> _promotionToggled = {};
+
   @override
   void initState() {
     super.initState();
@@ -877,6 +880,7 @@ class _RoyalRoomCardState extends State<_RoyalRoomCard>
                     ],
                   ),
                 ),
+                _buildPromotionsSection(),
                 const SizedBox(height: 10),
                 Container(
                   height: 1,
@@ -909,6 +913,197 @@ class _RoyalRoomCardState extends State<_RoyalRoomCard>
         ),
       ),
     );
+  }
+
+  // ── Promotions Section ───────────────────────
+  List<Map<String, dynamic>> _getPromotions() {
+    final room = widget.room;
+    final rp = room['roomPrice'];
+    List? priceList;
+    if (rp is List && rp.isNotEmpty) priceList = rp;
+    if (priceList == null) return [];
+    final firstPlan = priceList[0];
+    if (firstPlan is! Map) return [];
+    final promos = firstPlan['availablePromotions'];
+    if (promos is! List) return [];
+    return promos.whereType<Map<String, dynamic>>().toList();
+  }
+
+  String _formatValidTo(String? iso) {
+    if (iso == null || iso.isEmpty) return '';
+    try {
+      final dt = DateTime.parse(iso);
+      return '${dt.month}/${dt.day}/${dt.year}';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Widget _buildPromotionsSection() {
+    final promos = _getPromotions();
+    if (promos.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Row(
+            children: [
+              const Icon(Icons.local_offer_rounded,
+                  size: 12, color: Color(0xFFD97706)),
+              const SizedBox(width: 5),
+              Text(
+                'SPECIAL OFFERS AVAILABLE',
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFD97706),
+                  letterSpacing: 1.8,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ...promos.map((promo) {
+            final id = promo['id']?.toString() ?? promo.hashCode.toString();
+            final name = promo['promotionName']?.toString() ?? 'Promotion';
+            final discountType = promo['discountType']?.toString() ?? 'percentage';
+            final discountVal = promo['discountValue'];
+            final promoType = promo['promotionType']?.toString() ?? '';
+            final validTo = _formatValidTo(promo['validTo']?.toString());
+            final isEnabled = _promotionToggled[id] ?? false;
+
+            final badgeLabel = discountType == 'percentage'
+                ? '-${discountVal?.toString() ?? ''}%'
+                : '-${discountVal?.toString() ?? ''}';
+
+            final subtitle = [
+              if (promoType.isNotEmpty) _promoTypeLabel(promoType),
+              if (validTo.isNotEmpty) 'Until $validTo',
+            ].join(' · ');
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: isEnabled
+                    ? const Color(0xFFFFF7ED)
+                    : const Color(0xFFFFFBF5),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isEnabled
+                      ? const Color(0xFFF59E0B)
+                      : const Color(0xFFFDE68A),
+                  width: isEnabled ? 1.2 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  // Promo icon
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(Icons.sell_outlined,
+                        size: 14, color: Color(0xFFD97706)),
+                  ),
+                  const SizedBox(width: 10),
+                  // Name + subtitle
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1C1C1E),
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Discount badge
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      badgeLabel,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Toggle (radio-style circle, pure local state)
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _promotionToggled[id] = !isEnabled;
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isEnabled
+                            ? const Color(0xFFF59E0B)
+                            : Colors.transparent,
+                        border: Border.all(
+                          color: isEnabled
+                              ? const Color(0xFFF59E0B)
+                              : const Color(0xFFD1D5DB),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: isEnabled
+                          ? const Icon(Icons.check_rounded,
+                              size: 13, color: Colors.white)
+                          : null,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+        ],
+      ),
+    );
+  }
+
+  String _promoTypeLabel(String type) {
+    switch (type.toLowerCase()) {
+      case 'mlos': return 'Minimum nights stay';
+      case 'early_bird': return 'Early bird';
+      case 'last_minute': return 'Last minute';
+      default: return type;
+    }
   }
 }
 
@@ -1265,7 +1460,9 @@ class _ViewDetailsButtonState
           'propertyId': widget.propertyId,
           'propertyDetails': widget.propertyDetails,
           'loyaltyData': {
-            'discountValue': 10,
+            // Use real discount from config; fall back to 10 only if absent
+            'discountValue':
+                (widget.loyaltyConfig?['discountValue'] as num?)?.toInt() ?? 10,
             'termsText':
                 "Member-Only Rates\nEnjoy special discounted prices.",
             'benefitsTitle': "VIP Perks",

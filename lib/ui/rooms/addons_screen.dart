@@ -319,19 +319,18 @@ class _AddonsScreenState extends State<AddonsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Image + info row
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // ── Image with overlay ──────────────────────────────────
+          Stack(
             children: [
-              // Image
+              // Main image
               ClipRRect(
                 borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(19),
-                  bottomLeft: Radius.circular(19),
+                  topRight: Radius.circular(19),
                 ),
                 child: SizedBox(
-                  width: 100,
-                  height: 120,
+                  height: 260,
+                  width: double.infinity,
                   child: Image.network(
                     image.isNotEmpty
                         ? image
@@ -339,126 +338,251 @@ class _AddonsScreenState extends State<AddonsScreen> {
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
                       color: AppColors.primary.withOpacity(0.08),
-                      child: Icon(
-                        Icons.spa_outlined,
-                        color: AppColors.primary.withOpacity(0.3),
-                        size: 32,
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.spa_outlined,
+                              color: AppColors.primary.withOpacity(0.3),
+                              size: 48,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No Image Available',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey[400],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
 
-              // Content
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Category pill
-                      if (category.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.secondary.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            category,
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.secondary,
-                              letterSpacing: 1,
-                            ),
+              // Gradient overlay for better text visibility
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  height: 80,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withOpacity(0.6),
+                      ],
+                    ),
+                    borderRadius: const BorderRadius.only(
+                      bottomLeft: Radius.circular(19),
+                      bottomRight: Radius.circular(19),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Category pill on image
+              if (category.isNotEmpty)
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.6),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.2),
+                        width: 0.5,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.label_outline,
+                          size: 12,
+                          color: Colors.white.withOpacity(0.8),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          category,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white.withOpacity(0.9),
+                            letterSpacing: 1,
                           ),
                         ),
-                        const SizedBox(height: 6),
                       ],
+                    ),
+                  ),
+                ),
 
-                      // Name
+              // Selection badge
+              if (isSelected)
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white,
+                        width: 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withOpacity(0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.check_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+
+              // Price badge on image
+              Positioned(
+                bottom: 16,
+                right: 16,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.15),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        addon['name'] as String,
+                        '$_currency ${addon['price']}',
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
-                          height: 1.2,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                       ),
-
-                      if (variant.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          variant,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                          ),
+                      const SizedBox(width: 4),
+                      Text(
+                        rhythm,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Colors.grey[600],
                         ),
-                      ],
-
-                      const SizedBox(height: 8),
-
-                      // Price + rhythm
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '$_currency ${addon['price']}',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
-                              height: 1,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 1),
-                            child: Text(
-                              rhythm,
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ),
                 ),
               ),
+
+              // Name on image overlay
+              Positioned(
+                bottom: 16,
+                left: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      addon['name'] as String,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        letterSpacing: -0.3,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black26,
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (variant.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        variant,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white.withOpacity(0.8),
+                          fontWeight: FontWeight.w500,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black26,
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
 
-          // Description (if any)
+          // ── Description ──────────────────────────────────────
           if (description.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: Text(
-                description,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
-                  height: 1.5,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 14,
+                    color: Colors.grey[400],
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      description,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey[600],
+                        height: 1.4,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ),
 
-          // Divider + stepper row
+          // ── Divider + Stepper ──────────────────────────────
           Container(height: 1, color: Colors.grey[100]),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
             child: addonDates.length > 1
                 ? _buildPerDateSteppers(addon, id)
                 : _buildSingleStepper(addon, id),
@@ -479,17 +603,48 @@ class _AddonsScreenState extends State<AddonsScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         qty > 0
-            ? Text(
-                'Subtotal: $_currency ${(addon['price'] as num) * qty}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
+            ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.07),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.shopping_bag_outlined,
+                      size: 14,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Total: $_currency ${(addon['price'] as num) * qty}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
               )
-            : Text(
-                'Add to your stay',
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            : Row(
+                children: [
+                  Icon(
+                    Icons.add_circle_outline,
+                    size: 16,
+                    color: Colors.grey[400],
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Add to your stay',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey[500],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
         Row(
           children: [
@@ -522,7 +677,7 @@ class _AddonsScreenState extends State<AddonsScreen> {
     );
   }
 
-  // ── Per-date Steppers (for add-ons that can be added per night) ───────────────────────
+  // ── Per-date Steppers ────────────────────────────────────
 
   Widget _buildPerDateSteppers(Map<String, dynamic> addon, String id) {
     final dates = (addon['dates'] as List?)?.cast<String>() ?? [];
@@ -558,8 +713,13 @@ class _AddonsScreenState extends State<AddonsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Select add-ons per nights',
-          style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+          'Select add-ons per night',
+          style: TextStyle(
+            fontSize: 11,
+            color: Colors.grey[500],
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.5,
+          ),
         ),
         const SizedBox(height: 8),
         ...dates.map((date) {
@@ -568,23 +728,37 @@ class _AddonsScreenState extends State<AddonsScreen> {
           final active = qty > 0;
           return Container(
             margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: active
                   ? AppColors.primary.withOpacity(0.07)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
+                  : Colors.grey[50],
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: active ? AppColors.primary : Colors.grey[200]!,
+                width: active ? 1 : 0.5,
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  fmt(date),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                    color: active ? AppColors.primary : AppColors.textDark,
-                  ),
+                Row(
+                  children: [
+                    Icon(
+                      active ? Icons.calendar_today : Icons.calendar_today_outlined,
+                      size: 12,
+                      color: active ? AppColors.primary : Colors.grey[400],
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      fmt(date),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                        color: active ? AppColors.primary : AppColors.textDark,
+                      ),
+                    ),
+                  ],
                 ),
                 Row(
                   children: [
@@ -593,10 +767,11 @@ class _AddonsScreenState extends State<AddonsScreen> {
                       enabled: qty > 0,
                       onTap: () =>
                           setState(() => _dateQuantities[key] = qty - 1),
+                      size: 28,
                     ),
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
-                      width: 32,
+                      width: 30,
                       alignment: Alignment.center,
                       child: Text(
                         '$qty',
@@ -612,6 +787,7 @@ class _AddonsScreenState extends State<AddonsScreen> {
                       enabled: true,
                       onTap: () =>
                           setState(() => _dateQuantities[key] = qty + 1),
+                      size: 28,
                     ),
                   ],
                 ),
@@ -620,25 +796,50 @@ class _AddonsScreenState extends State<AddonsScreen> {
           );
         }),
         if (totalQty > 0) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.07),
-              borderRadius: BorderRadius.circular(8),
+              gradient: LinearGradient(
+                colors: [
+                  AppColors.primary.withOpacity(0.08),
+                  AppColors.primary.withOpacity(0.03),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppColors.primary.withOpacity(0.15),
+                width: 0.5,
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '$totalQty night${totalQty > 1 ? 's' : ''} selected',
-                  style: TextStyle(fontSize: 12, color: AppColors.primary),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$totalQty night${totalQty > 1 ? 's' : ''} selected',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
                 Text(
-                  'Subtotal: $_currency $totalNightPrice',
+                  'Total: $_currency $totalNightPrice',
                   style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.primary,
                   ),
                 ),
@@ -649,25 +850,29 @@ class _AddonsScreenState extends State<AddonsScreen> {
       ],
     );
   }
+
   // ── Stepper Button ────────────────────────────────────────
 
   Widget _stepperBtn({
     required IconData icon,
     required bool enabled,
     required VoidCallback onTap,
+    double size = 32,
   }) {
     return GestureDetector(
       onTap: enabled ? onTap : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.all(8),
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: enabled ? AppColors.primary.withOpacity(0.1) : Colors.grey[100],
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
         ),
+        alignment: Alignment.center,
         child: Icon(
           icon,
-          size: 16,
+          size: size * 0.5,
           color: enabled ? AppColors.primary : Colors.grey[400],
         ),
       ),
